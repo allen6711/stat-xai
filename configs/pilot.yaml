@@ -1,0 +1,14 @@
+split_seed: 42
+test_fraction: 0.25
+bootstrap_seed: 2026
+refits: 100
+model_seed: 42
+models:
+  logistic:
+    penalty: l2
+    C: 1.0
+    solver: lbfgs
+    max_iter: 2000
+background: original
+methods: [shapley]
+k: [3, 5, 10]

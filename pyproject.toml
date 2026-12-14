@@ -1,0 +1,41 @@
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "statxai"
+version = "0.1.0"
+description = "Statistical reliability of feature attribution in biomedical machine learning"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "matplotlib==3.10.6",
+    "numpy==2.2.4",
+    "pandas==2.2.3",
+    "pyyaml==6.0.2",
+    "scikit-learn==1.7.2",
+    "scipy==1.16.2",
+    "shap==0.49.1",
+    "threadpoolctl==3.6.0",
+    "xgboost==3.0.5",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==8.4.2",
+    "ruff==0.13.2",
+]
+
+[tool.uv]
+cache-dir = ".cache/uv"
+
+[tool.ruff]
+line-length = 96
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
