@@ -1,9 +1,10 @@
-"""Run the logistic pilot or the paired WDBC attribution check."""
+"""Run the WDBC pilot, attribution check or biomedical sensitivity experiment."""
 
 import argparse
 import os
 from pathlib import Path
 
+from .biomedical import biomedical
 from .bootstrap import evaluate
 from .datasets import wdbc
 from .io import execution_metadata, load_config, save_json
@@ -11,7 +12,7 @@ from .io import execution_metadata, load_config, save_json
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("experiment", choices=["pilot", "methods"])
+    parser.add_argument("experiment", choices=["pilot", "methods", "biomedical"])
     parser.add_argument("config", type=Path, help="Path to the YAML configuration")
     parser.add_argument("output", type=Path, help="Directory without an existing run.json")
     parser.add_argument("--refits", type=int, help="Override the number of bootstrap samples")
@@ -24,6 +25,14 @@ def main(argv=None):
         config = load_config(args.config)
         if args.refits is not None:
             config["refits"] = args.refits
+        if args.experiment == "biomedical":
+            manifest = biomedical(config, args.output)
+            print(
+                f"Saved {manifest['refits']} refits across {manifest['completed']} runs to {path}"
+            )
+            return
+        if "subsample_size" in config:
+            raise ValueError("Use the biomedical command for the sensitivity experiment")
         metadata = execution_metadata(config)
         data = wdbc(config["split_seed"], config["test_fraction"])
         pilot = args.experiment == "pilot"

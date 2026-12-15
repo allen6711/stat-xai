@@ -1,0 +1,29 @@
+split_seed: 42
+test_fraction: 0.25
+bootstrap_seed: 2026
+refits: 20
+model_seed: 42
+models:
+  logistic: {penalty: l2, C: 1.0, solver: lbfgs, max_iter: 2000}
+  forest: {n_estimators: 64, max_depth: 5, min_samples_leaf: 2, max_features: sqrt}
+  xgboost:
+    n_estimators: 64
+    max_depth: 3
+    learning_rate: 0.08
+    subsample: 1.0
+    colsample_bytree: 1.0
+    tree_method: hist
+subsample_seed: 808
+subsample_size: 200
+proxy_seed: 303
+proxy_source: worst radius
+proxy_rho: 0.9
+background: original
+donors: 16
+donor_seed: 700
+attribution_seed: 901
+permutations: 12
+orders: 8
+methods: [shapley, permutation, sage]
+k: [3, 5, 10]
+check_seeds: [902, 903, 904, 905, 906]

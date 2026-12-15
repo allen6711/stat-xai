@@ -60,10 +60,30 @@ def _shapley_record(name, model, x_eval, background_mean, donors):
     }
 
 
-def _fit_record(data, config, name, indices, background_mean, donors, replicate):
+def _loss_record(method, model, data, config, donors, seed, probabilities):
+    x, y = data.x_eval, data.y_eval
+    if method == "permutation":
+        values = permutation_importance(model, x, y, config["permutations"], seed)
+        return {"values": values.tolist()}
+    values = marginal_sage(model, x, y, donors, config["orders"], seed)
+    empty_risk = binary_loss(y, benign_probability(model, donors).mean(dtype=float)).mean()
+    full_risk = binary_loss(y, probabilities).mean()
+    error = abs(values.sum() - (empty_risk - full_risk))
+    if not np.isfinite(error) or error > 1e-10:
+        raise ArithmeticError(f"SAGE efficiency failed for attribution seed {seed}: {error}")
+    return {
+        "empty_risk": float(empty_risk),
+        "full_risk": float(full_risk),
+        "efficiency_error": float(error),
+        "values": values.tolist(),
+    }
+
+
+def _fit_record(data, config, name, indices, background_mean, donors, replicate, timed):
     labels = data.y_train[indices]
     if np.unique(labels).size != 2:
         raise ValueError(f"Replicate {replicate} contains only one class")
+    start = perf_counter()
     try:
         model = fit_model(
             name, data.x_train[indices], labels, config["models"][name], config["model_seed"]
@@ -74,11 +94,14 @@ def _fit_record(data, config, name, indices, background_mean, donors, replicate)
         ) from error
     x, y = data.x_eval, data.y_eval
     probabilities = benign_probability(model, x)
+    fit_seconds = perf_counter() - start
     record = {
         "replicate": replicate,
         "train_indices": data.train_indices[indices].tolist(),
         **prediction_metrics(y, probabilities),
     }
+    if timed:
+        record["fit_predict_seconds"] = fit_seconds
     if name == "logistic":
         intercept, coefficients = raw_coefficients(model)
         record.update(
@@ -88,28 +111,17 @@ def _fit_record(data, config, name, indices, background_mean, donors, replicate)
         )
 
     methods = {}
-    if "shapley" in config["methods"]:
-        methods["shapley"] = _shapley_record(name, model, x, background_mean, donors)
-    if "permutation" in config["methods"]:
-        values = permutation_importance(
-            model, x, y, config["permutations"], config["attribution_seed"]
-        )
-        methods["permutation"] = {"values": values.tolist()}
-    if "sage" in config["methods"]:
-        values = marginal_sage(
-            model, x, y, donors, config["orders"], config["attribution_seed"]
-        )
-        empty_risk = binary_loss(y, benign_probability(model, donors).mean(dtype=float)).mean()
-        full_risk = binary_loss(y, probabilities).mean()
-        error = abs(values.sum() - (empty_risk - full_risk))
-        if not np.isfinite(error) or error > 1e-10:
-            raise ArithmeticError(f"SAGE efficiency failed in replicate {replicate}: {error}")
-        methods["sage"] = {
-            "empty_risk": float(empty_risk),
-            "full_risk": float(full_risk),
-            "efficiency_error": float(error),
-            "values": values.tolist(),
-        }
+    for method in config["methods"]:
+        start = perf_counter()
+        if method == "shapley":
+            output = _shapley_record(name, model, x, background_mean, donors)
+        else:
+            output = _loss_record(
+                method, model, data, config, donors, config["attribution_seed"], probabilities
+            )
+        if timed:
+            output["seconds"] = perf_counter() - start
+        methods[method] = output
     record["methods"] = methods
     if len(methods) > 1:
         record["rank_agreement"] = {
@@ -118,11 +130,34 @@ def _fit_record(data, config, name, indices, background_mean, donors, replicate)
             )
             for a, b in combinations(methods, 2)
         }
-    return record
+    return record, model
+
+
+def _fixed_fit_checks(model, data, config, donors, reference):
+    # Only the attribution RNG varies, including for SAGE's efficiency check.
+    probabilities = benign_probability(model, data.x_eval)
+    checks = []
+    for method in ("permutation", "sage"):
+        original = reference["methods"][method]["values"]
+        for seed in config["check_seeds"]:
+            start = perf_counter()
+            output = _loss_record(method, model, data, config, donors, seed, probabilities)
+            checks.append(
+                {
+                    "method": method,
+                    "seed": seed,
+                    "seconds": perf_counter() - start,
+                    **output,
+                    **compare_rankings(original, output["values"], config["k"]),
+                }
+            )
+    return checks
 
 
 def _summaries(names, reference, refits, ks):
     summary = {key: summarize(row[key] for row in refits) for key in ("auroc", "log_loss")}
+    if "fit_predict_seconds" in reference:
+        summary["fit_predict_seconds"] = summarize(row["fit_predict_seconds"] for row in refits)
     features = []
     for method, original in reference["methods"].items():
         rows = [record["methods"][method] for record in refits]
@@ -135,6 +170,8 @@ def _summaries(names, reference, refits, ks):
         summary[method] = {
             key: summarize(row[key] for row in comparisons) for key in comparisons[0]
         }
+        if "seconds" in original:
+            summary[method]["seconds"] = summarize(row["seconds"] for row in rows)
         for k in ks:
             key = f"exact_{k}"
             summary[method][key]["matches"] = sum(row[key] for row in comparisons)
@@ -142,7 +179,7 @@ def _summaries(names, reference, refits, ks):
     return summary, features
 
 
-def evaluate(data: DataSplit, config, model_name="logistic"):
+def evaluate(data: DataSplit, config, model_name="logistic", *, timed=False, fixed_fit=False):
     n_train = len(data.y_train)
     validate_config(config, n_features=data.x_train.shape[1], n_train=n_train)
     if model_name not in config["models"]:
@@ -159,13 +196,17 @@ def evaluate(data: DataSplit, config, model_name="logistic"):
 
     draws = bootstrap_indices(n_train, config["refits"], config["bootstrap_seed"])
     with threadpool_limits(limits=1):
-        reference = _fit_record(
-            data, config, model_name, np.arange(n_train), background_mean, donors, 0
+        reference, model = _fit_record(
+            data, config, model_name, np.arange(n_train), background_mean, donors, 0, timed
         )
-        refits = [
-            _fit_record(data, config, model_name, indices, background_mean, donors, replicate)
-            for replicate, indices in enumerate(draws, start=1)
-        ]
+        if fixed_fit:
+            checks = _fixed_fit_checks(model, data, config, donors, reference)
+        refits = []
+        for replicate, indices in enumerate(draws, start=1):
+            row, _ = _fit_record(
+                data, config, model_name, indices, background_mean, donors, replicate, timed
+            )
+            refits.append(row)
     summary, features = _summaries(data.feature_names, reference, refits, config["k"])
     result = {
         "config": config,
@@ -187,4 +228,6 @@ def evaluate(data: DataSplit, config, model_name="logistic"):
     }
     if donor_rows is not None:
         result["donor_indices"] = data.train_indices[donor_rows].tolist()
+    if fixed_fit:
+        result["fixed_fit"] = checks
     return result
