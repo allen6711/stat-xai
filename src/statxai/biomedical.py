@@ -109,7 +109,9 @@ def _condition_run(condition, data, config, model):
 
 
 def _preflight(output):
-    if output.exists() and (not output.is_dir() or any(output.iterdir())):
+    if output.is_symlink() or (
+        output.exists() and (not output.is_dir() or any(output.iterdir()))
+    ):
         raise FileExistsError(f"{output} must be a new or empty directory")
 
 

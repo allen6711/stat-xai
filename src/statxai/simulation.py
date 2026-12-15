@@ -183,6 +183,8 @@ def simulate(config, output):
     metadata = {"config": config, **execution_metadata(config), **source_revision()}
     signature = run_signature(metadata)
     folder = output.parent / ".statxai-checkpoints" / output.name / signature
+    if any(p.is_symlink() for p in (folder, folder.parent, folder.parent.parent)):
+        raise ValueError(f"Symlinked checkpoint directory in {folder}")
     folder.mkdir(parents=True, exist_ok=True)
     tasks = [
         (config, setting, repeat, parameters, folder)
@@ -190,7 +192,13 @@ def simulate(config, output):
         for repeat in range(config["repetitions"])
     ]
     expected = {f"{setting}-{repeat}.json" for _, setting, repeat, _, _ in tasks}
-    if any(path.name not in expected or path.is_symlink() for path in folder.glob("*.json")):
+    # A killed writer may leave an unpublished temporary file.
+    if any(
+        path.is_symlink()
+        or not path.is_file()
+        or (path.name not in expected and path.suffix != ".tmp")
+        for path in folder.iterdir()
+    ):
         raise ValueError(f"Unexpected checkpoint in {folder}")
 
     if config["workers"] == 1:

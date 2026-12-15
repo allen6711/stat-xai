@@ -2,10 +2,20 @@
 
 import numpy as np
 from scipy.stats import kendalltau, spearmanr
-from sklearn.metrics import log_loss, roc_auc_score
 
 
 def prediction_metrics(labels, probabilities):
+    from sklearn.metrics import log_loss, roc_auc_score
+
+    labels, probabilities = np.asarray(labels), np.asarray(probabilities)
+    if (
+        labels.ndim != 1
+        or labels.shape != probabilities.shape
+        or not np.array_equal(np.unique(labels), [0, 1])
+        or not np.isfinite(probabilities).all()
+        or np.any((probabilities < 0) | (probabilities > 1))
+    ):
+        raise ValueError("Expected both classes 0 and 1 and one probability per case")
     return {
         "auroc": float(roc_auc_score(labels, probabilities)),
         "log_loss": float(log_loss(labels, probabilities)),
@@ -14,7 +24,13 @@ def prediction_metrics(labels, probabilities):
 
 def top_k(values, k):
     scores = np.asarray(values, dtype=float)
-    if scores.ndim != 1 or not np.isfinite(scores).all() or not 1 <= k <= scores.size:
+    if (
+        scores.ndim != 1
+        or not np.isfinite(scores).all()
+        or isinstance(k, bool)
+        or not isinstance(k, (int, np.integer))
+        or not 1 <= k <= scores.size
+    ):
         raise ValueError("Expected a finite score vector and k within its length")
     # At a tied cutoff, keep the original feature order.
     return np.argsort(-scores, kind="stable")[:k]
@@ -58,6 +74,14 @@ def summarize(values):
 
 def feature_summaries(names, reference, refits, ks, method="shapley"):
     matrix = np.asarray(refits)
+    if (
+        np.shape(reference) != (len(names),)
+        or matrix.ndim != 2
+        or not matrix.size
+        or matrix.shape[1] != len(names)
+        or not np.isfinite(reference).all()
+    ):
+        raise ValueError("Expected aligned feature names, reference and refit vectors")
     features = [
         {
             "feature": name,

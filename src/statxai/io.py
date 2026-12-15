@@ -14,9 +14,17 @@ import yaml
 from .validation import validate_config
 
 
+class _ConfigLoader(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        mapping = super().construct_mapping(node, deep)
+        if len(mapping) != len(node.value):
+            raise ValueError(f"Duplicate YAML setting in mapping at {node.start_mark}")
+        return mapping
+
+
 def load_config(path):
     try:
-        config = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+        config = yaml.load(Path(path).read_text(encoding="utf-8"), Loader=_ConfigLoader)
     except yaml.YAMLError as error:
         raise ValueError(f"Invalid YAML in {path}: {error}") from error
     validate_config(config)
@@ -65,6 +73,8 @@ def source_revision():
 def save_json(path, result):
     """Publish a complete result without ever replacing an existing file."""
     path = Path(path)
+    if path.parent.is_symlink():
+        raise ValueError(f"Refusing symlinked output directory {path.parent}")
     path.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, suffix=".tmp") as tmp:
         json.dump(result, tmp, indent=2, allow_nan=False)
