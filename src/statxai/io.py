@@ -24,13 +24,18 @@ def load_config(path):
 
 
 def execution_metadata(config):
-    packages = ["statxai", "numpy", "scipy", "scikit-learn", "pyyaml", "threadpoolctl"]
-    if "sizes" in config:
-        packages.append("pandas")
-    if "xgboost" in config["models"]:
-        packages.append("xgboost")
-    if "shapley" in config["methods"] and config["models"].keys() - {"logistic"}:
-        packages.append("shap")
+    if "rho" in config:
+        packages = ["statxai", "numpy", "pyyaml"]
+        sampling = {"rng": "numpy.random.SeedSequence.spawn and default_rng.standard_normal"}
+    else:
+        packages = ["statxai", "numpy", "scipy", "scikit-learn", "pyyaml", "threadpoolctl"]
+        if "sizes" in config:
+            packages.append("pandas")
+        if "xgboost" in config["models"]:
+            packages.append("xgboost")
+        if "shapley" in config["methods"] and config["models"].keys() - {"logistic"}:
+            packages.append("shap")
+        sampling = {"bootstrap_rng": "numpy.random.default_rng().integers", "thread_limit": 1}
     sources = sorted(Path(__file__).parent.glob("*.py"))
     return {
         "started_at_utc": datetime.now(UTC).isoformat(),
@@ -38,8 +43,7 @@ def execution_metadata(config):
         "platform": platform.platform(),
         "packages": {name: version(name) for name in packages},
         "source_sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sources},
-        "bootstrap_rng": "numpy.random.default_rng().integers",
-        "thread_limit": 1,
+        **sampling,
     }
 
 

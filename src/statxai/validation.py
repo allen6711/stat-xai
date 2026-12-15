@@ -128,6 +128,25 @@ def _finite(value):
     return type(value) in (float, int) and math.isfinite(value)
 
 
+def validate_rho(rho):
+    if type(rho) not in (float, int) or not -1 <= rho <= 1:
+        raise ValueError("rho must be a finite number in [-1, 1]")
+
+
+def validate_analytical(config):
+    _require_keys(config, {"rho", "seed", "draws"}, "analytical")
+    validate_seed(config["seed"], "seed")
+    if type(config["draws"]) is not int or config["draws"] < 2:
+        raise ValueError("draws must be an integer of at least two")
+    correlations = config["rho"]
+    if not isinstance(correlations, list) or not correlations:
+        raise ValueError("rho must be a nonempty list")
+    for rho in correlations:
+        validate_rho(rho)
+    if len(set(correlations)) != len(correlations):
+        raise ValueError("rho settings must be distinct")
+
+
 def validate_simulation(config):
     required = {
         "seed",
@@ -184,6 +203,11 @@ def validate_simulation(config):
 
 
 def validate_config(config, n_features=30, n_train=None, *, biomedical=False):
+    if not isinstance(config, dict):
+        raise ValueError("Expected a configuration mapping")
+    if not biomedical and ("rho" in config or "draws" in config):
+        validate_analytical(config)
+        return
     required = {
         "split_seed",
         "test_fraction",
@@ -196,8 +220,6 @@ def validate_config(config, n_features=30, n_train=None, *, biomedical=False):
         "k",
     }
     optional = {"donors", "donor_seed", "attribution_seed", "permutations", "orders"}
-    if not isinstance(config, dict):
-        raise ValueError("Expected a configuration mapping")
     if not biomedical and "sizes" in config:
         validate_simulation(config)
         return
