@@ -1,4 +1,4 @@
-"""Stratified Wisconsin Diagnostic Breast Cancer split in original feature units."""
+"""Training and evaluation partitions with source row identifiers."""
 
 from dataclasses import dataclass
 
@@ -16,6 +16,8 @@ class DataSplit:
     feature_names: list[str]
     train_indices: np.ndarray
     eval_indices: np.ndarray
+    dataset: str = "Wisconsin Diagnostic Breast Cancer"
+    classes: tuple[str, str] = ("malignant", "benign")
 
 
 def wdbc(split_seed: int, test_fraction: float) -> DataSplit:

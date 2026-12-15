@@ -18,7 +18,7 @@ from .attribution import (
 )
 from .datasets import DataSplit
 from .metrics import compare_rankings, feature_summaries, prediction_metrics, summarize
-from .models import benign_probability, fit_model, raw_coefficients
+from .models import fit_model, positive_probability, raw_coefficients
 from .validation import validate_bootstrap, validate_config
 
 
@@ -40,8 +40,8 @@ def _shapley_record(name, model, x_eval, background_mean, donors):
     else:
         baseline, contributions = tree_shapley(name, model, x_eval, donors)
         if name == "forest":
-            output = benign_probability(model, x_eval)
-            expected = benign_probability(model, donors).mean()
+            output = positive_probability(model, x_eval)
+            expected = positive_probability(model, donors).mean()
             tolerance = 1e-6
         else:
             output = model.predict(x_eval, output_margin=True)
@@ -66,7 +66,7 @@ def _loss_record(method, model, data, config, donors, seed, probabilities):
         values = permutation_importance(model, x, y, config["permutations"], seed)
         return {"values": values.tolist()}
     values = marginal_sage(model, x, y, donors, config["orders"], seed)
-    empty_risk = binary_loss(y, benign_probability(model, donors).mean(dtype=float)).mean()
+    empty_risk = binary_loss(y, positive_probability(model, donors).mean(dtype=float)).mean()
     full_risk = binary_loss(y, probabilities).mean()
     error = abs(values.sum() - (empty_risk - full_risk))
     if not np.isfinite(error) or error > 1e-10:
@@ -93,7 +93,7 @@ def _fit_record(data, config, name, indices, background_mean, donors, replicate,
             f"Logistic regression failed to converge in replicate {replicate}"
         ) from error
     x, y = data.x_eval, data.y_eval
-    probabilities = benign_probability(model, x)
+    probabilities = positive_probability(model, x)
     fit_seconds = perf_counter() - start
     record = {
         "replicate": replicate,
@@ -135,7 +135,7 @@ def _fit_record(data, config, name, indices, background_mean, donors, replicate,
 
 def _fixed_fit_checks(model, data, config, donors, reference):
     # Only the attribution RNG varies, including for SAGE's efficiency check.
-    probabilities = benign_probability(model, data.x_eval)
+    probabilities = positive_probability(model, data.x_eval)
     checks = []
     for method in ("permutation", "sage"):
         original = reference["methods"][method]["values"]
@@ -179,9 +179,24 @@ def _summaries(names, reference, refits, ks):
     return summary, features
 
 
-def evaluate(data: DataSplit, config, model_name="logistic", *, timed=False, fixed_fit=False):
+def evaluate(
+    data: DataSplit,
+    config,
+    model_name="logistic",
+    *,
+    timed=False,
+    fixed_fit=False,
+    bootstrap_seed=None,
+):
     n_train = len(data.y_train)
     validate_config(config, n_features=data.x_train.shape[1], n_train=n_train)
+    if "bootstrap_seed" in config:
+        if bootstrap_seed is not None:
+            raise ValueError("The bootstrap seed is already configured")
+        bootstrap_seed = config["bootstrap_seed"]
+    validate_bootstrap(config["refits"], bootstrap_seed)
+    if np.unique(data.y_eval).size != 2:
+        raise ValueError("Evaluation requires both classes for AUROC")
     if model_name not in config["models"]:
         raise ValueError(f"No configuration for model {model_name}")
     start = perf_counter()
@@ -194,7 +209,7 @@ def evaluate(data: DataSplit, config, model_name="logistic", *, timed=False, fix
         donor_rows = donor_indices(n_train, config["donors"], config["donor_seed"])
         donors = data.x_train[donor_rows]
 
-    draws = bootstrap_indices(n_train, config["refits"], config["bootstrap_seed"])
+    draws = bootstrap_indices(n_train, config["refits"], bootstrap_seed)
     with threadpool_limits(limits=1):
         reference, model = _fit_record(
             data, config, model_name, np.arange(n_train), background_mean, donors, 0, timed
@@ -211,10 +226,10 @@ def evaluate(data: DataSplit, config, model_name="logistic", *, timed=False, fix
     result = {
         "config": config,
         "model": model_name,
-        "dataset": "Wisconsin Diagnostic Breast Cancer",
+        "dataset": data.dataset,
         "n_train": n_train,
         "n_test": len(data.y_eval),
-        "classes": ["malignant", "benign"],
+        "classes": list(data.classes),
         "train_class_counts": np.bincount(data.y_train).tolist(),
         "eval_class_counts": np.bincount(data.y_eval).tolist(),
         "eval_indices": data.eval_indices.tolist(),

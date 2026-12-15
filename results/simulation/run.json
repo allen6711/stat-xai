@@ -1,0 +1,94 @@
+{
+  "config": {
+    "seed": 40319,
+    "sizes": [
+      200,
+      500,
+      1000
+    ],
+    "correlations": [
+      0.0,
+      0.3,
+      0.6,
+      0.9
+    ],
+    "interactions": [
+      false,
+      true
+    ],
+    "repetitions": 100,
+    "test_size": 500,
+    "workers": 4,
+    "effects": [
+      1.4,
+      -1.0,
+      0.75
+    ],
+    "intercept": -0.2,
+    "interaction": 1.2,
+    "noise": 8,
+    "refits": 10,
+    "model_seed": 42,
+    "models": {
+      "logistic": {
+        "penalty": "l2",
+        "C": 1.0,
+        "solver": "lbfgs",
+        "max_iter": 2000
+      }
+    },
+    "methods": [
+      "shapley"
+    ],
+    "background": "original",
+    "k": [
+      3,
+      5,
+      10
+    ]
+  },
+  "started_at_utc": "2026-12-15T09:30:17.766176+00:00",
+  "python": "3.12.4",
+  "platform": "macOS-15.0-arm64-arm-64bit",
+  "packages": {
+    "statxai": "0.1.0",
+    "numpy": "2.2.4",
+    "scipy": "1.16.2",
+    "scikit-learn": "1.7.2",
+    "pyyaml": "6.0.2",
+    "threadpoolctl": "3.6.0",
+    "pandas": "2.2.3"
+  },
+  "source_sha256": {
+    "__init__.py": "5c7ab9c3f596a5673ff36dc881eef699dfd1fbd240e489a15e235b70ab950b30",
+    "attribution.py": "be4a6391e8fde84afd3a87426f953443a81653d5d8e7cee61e4c6d5a32ecdced",
+    "biomedical.py": "892e49e57508be3142258018f5ef9235787222bc5bced33f3892fa6e58026cc4",
+    "bootstrap.py": "c215692a0c3df8683e9339068b13b985fef4c6727a35382f844abfee9fd15c89",
+    "cli.py": "2f37c8b4b9e376d1ff261fdbb3e90f0ebfcaee2e5415619ca1d93fb829f09bae",
+    "datasets.py": "42ef8438d46af88b2cb6f44cc951043c6ee313fcbe4897a36d7e2ae4b127bfc8",
+    "generator.py": "fe0cb225f008757fca1b199e6d3e3a112c0e8e7c944c14fb2e1c4cbb1f3e7196",
+    "io.py": "c46c936aa9c00d6ad1fce85f47c20595549dc97d2c56f97ac16aa3d4071c1438",
+    "metrics.py": "9dd062ca99a12a6718c11c72b18e43f562cf7872f843bd0727d4ed3765ac35a1",
+    "models.py": "31343ff1c1619d95a0f067bb6d9740b0e5e0d0ab89b4e953a71536803614bc84",
+    "simulation.py": "9046a75493e91615f1fb1d607e189cbee747a83cc9afdb8e21f8f049a39e790c",
+    "validation.py": "b0b2fd503005302f1fc09d64bf3d930ddc03ee8955c6b5df7f1e57fe64eb5b78"
+  },
+  "bootstrap_rng": "numpy.random.default_rng().integers",
+  "thread_limit": 1,
+  "git_commit": "2ea53773619ca9498a7c18399e163604f1772345",
+  "git_dirty": false,
+  "signature": "e2d44d70b2f58b4fcfb5340cda9835238c55a10dbc89c4f6228f6d74ab3b55c0",
+  "planned": 2400,
+  "completed": 2400,
+  "settings": 24,
+  "refits": 24000,
+  "reference_fits": 2400,
+  "model_fits": 26400,
+  "cached": 0,
+  "dataset_seconds": 90.32128299528267,
+  "files": {
+    "datasets.csv": "2e778a03a85bdc0388b1f9495f906fc7ceb946a6bab477df01c22721ebd3ca16",
+    "settings.csv": "2604e99602d7552170f369b6549244daa86353957450959a74d44082521380e3"
+  },
+  "seconds": 24.393729124996753
+}

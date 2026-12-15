@@ -117,6 +117,27 @@ condition on one split and one reduced sample. The 2.5th and 97.5th
 percentiles describe the observed refits. They have no established confidence
 coverage and support no causal or clinical interpretation.
 
+## Monte Carlo simulation
+
+With 200 training observations and no interaction, raising the correlation
+between a signal and its proxy from 0 to 0.9 **more than doubled the proxy's
+mean attribution**, from 0.128639 to 0.263106 log-odds. Mean bootstrap AUROC
+changed from 0.814469 to 0.814086. The proxy shares information with the
+signal without appearing in the outcome equation.
+
+The [full design](configs/simulation_full.yaml) crosses three training sizes,
+four correlations and two interaction conditions. Each of the 24 settings
+has 100 independent datasets, each with 500 evaluation rows and ten paired
+comparisons of a bootstrap refit with its reference model. All fits use
+main-effects logistic regression. An interaction in the generating logit
+makes that model misspecified.
+
+The [dataset rows](results/simulation/datasets.csv) and
+[setting summaries](results/simulation/settings.csv) matched all 39,936
+scientific values in the [reference CSVs](https://github.com/allen6711/statxai/tree/main/results/simulation).
+See the [simulation protocol](docs/simulation.md) for the seed hierarchy,
+Monte Carlo standard errors, checkpoint recovery and interpretation.
+
 ## Reproduce
 
 Use Python 3.12 and uv from the project root. The dependency versions follow
@@ -130,12 +151,15 @@ uv run ruff format --check .
 uv run pytest
 uv run python -m statxai.cli pilot configs/pilot.yaml scratch/pilot-five --refits 5
 uv run python -m statxai.cli pilot configs/pilot.yaml scratch/pilot-full
+uv run python -m statxai.cli simulation configs/simulation_smoke.yaml scratch/simulation-smoke
+uv run python -m statxai.cli simulation configs/simulation_full.yaml scratch/simulation-full
 ```
 
 Provide the configuration and a fresh output directory for each run. The
 writer refuses to replace any existing `run.json`. Invalid settings or a
-convergence failure stop the experiment before it saves results. Replicate
-0 identifies the original fit.
+convergence failure stop the experiment before it publishes the archive.
+Replicate 0 identifies the original fit in WDBC records. In the simulation,
+each setting and zero-based repeat identify an independent dataset.
 
 The [verified archive](results/pilot/run.json) retains the source hashes
 and timing of the initial study. Compare the records, feature summaries

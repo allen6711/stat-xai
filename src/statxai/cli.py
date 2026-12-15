@@ -1,4 +1,4 @@
-"""Run the WDBC pilot, attribution check or biomedical sensitivity experiment."""
+"""Run WDBC attribution studies or the Gaussian Monte Carlo simulation."""
 
 import argparse
 import os
@@ -12,7 +12,7 @@ from .io import execution_metadata, load_config, save_json
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("experiment", choices=["pilot", "methods", "biomedical"])
+    parser.add_argument("experiment", choices=["pilot", "methods", "biomedical", "simulation"])
     parser.add_argument("config", type=Path, help="Path to the YAML configuration")
     parser.add_argument("output", type=Path, help="Directory without an existing run.json")
     parser.add_argument("--refits", type=int, help="Override the number of bootstrap samples")
@@ -25,6 +25,17 @@ def main(argv=None):
         config = load_config(args.config)
         if args.refits is not None:
             config["refits"] = args.refits
+        if args.experiment == "simulation":
+            from .simulation import simulate
+
+            manifest = simulate(config, args.output)
+            print(
+                f"Saved {manifest['completed']} datasets ({manifest['cached']} cached) "
+                f"and {manifest['refits']} refits to {path}"
+            )
+            return
+        if "sizes" in config:
+            raise ValueError("Use the simulation command for synthetic configurations")
         if args.experiment == "biomedical":
             manifest = biomedical(config, args.output)
             print(

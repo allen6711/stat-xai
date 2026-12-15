@@ -1,0 +1,18 @@
+seed: 90319
+sizes: [200, 1000]
+correlations: [0.0, 0.9]
+interactions: [false, true]
+repetitions: 2
+test_size: 500
+workers: 1
+effects: [1.4, -1.0, 0.75]
+intercept: -0.2
+interaction: 1.2
+noise: 8
+refits: 10
+model_seed: 42
+models:
+  logistic: {penalty: l2, C: 1.0, solver: lbfgs, max_iter: 2000}
+methods: [shapley]
+background: original
+k: [3, 5, 10]
