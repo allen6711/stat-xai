@@ -1,0 +1,79 @@
+name: StatXAI validation
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  research:
+    name: ${{ matrix.task }} / ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+        task: [validation, replay]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      UV_PYTHON: "3.12.4"
+      UV_LOCKED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.4"
+      - name: Install locked environment
+        run: |
+          mkdir -p scratch/evidence
+          python -m pip install uv==0.11.32
+          make install 2>&1 | tee scratch/evidence/install.log
+          {
+            git rev-parse HEAD
+            uv --version
+            uv run python -c 'import platform; print(platform.platform(), platform.machine(), platform.python_version())'
+            uv pip list --format freeze
+            uv pip check
+            if [[ "$RUNNER_OS" == "Linux" ]]; then
+              dpkg-query -W libgomp1
+              uv run python -m threadpoolctl -i xgboost
+            fi
+          } 2>&1 | tee scratch/evidence/environment.log
+      - name: Verify historical archives and source revisions
+        run: make verify-integrity 2>&1 | tee scratch/evidence/integrity.log
+      - name: Lint, test and build
+        if: matrix.task == 'validation'
+        run: |
+          PYTEST_ADDOPTS="--junitxml=scratch/evidence/tests.xml" make check 2>&1 | tee scratch/evidence/check.log
+          PYTEST_ADDOPTS="--junitxml=scratch/evidence/strict.xml" make test-strict 2>&1 | tee scratch/evidence/strict.log
+          make build 2>&1 | tee scratch/evidence/build.log
+      - name: Scientific smoke tests and headless reports
+        if: matrix.task == 'validation'
+        run: make smoke 2>&1 | tee scratch/evidence/smoke.log
+      - name: Full strict scientific replay
+        if: matrix.task == 'replay'
+        run: make verify-replay OUT=scratch/replay 2>&1 | tee scratch/evidence/replay.log
+      - name: Check archive preservation
+        if: always()
+        run: git diff --exit-code HEAD -- results reports configs pyproject.toml uv.lock
+      - name: Retain validation evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.task }}-${{ matrix.os }}
+          path: |
+            scratch/evidence/
+            scratch/replay/comparison.json
+          retention-days: 14
+          if-no-files-found: warn
