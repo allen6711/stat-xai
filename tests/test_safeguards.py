@@ -97,7 +97,7 @@ def test_nonconvergence_after_reference_identifies_refit(monkeypatch, tmp_path, 
     def fit_with_limit(x, y, parameters, seed):
         return fit_logistic(x, y, {**parameters, "max_iter": next(limits)}, seed)
 
-    monkeypatch.setattr("statxai.bootstrap.fit_logistic", fit_with_limit)
+    monkeypatch.setattr("statxai.models.fit_logistic", fit_with_limit)
     with pytest.raises(SystemExit) as failed:
         main(["pilot", str(PILOT), str(tmp_path), "--refits", "1"])
     assert failed.value.code == 2

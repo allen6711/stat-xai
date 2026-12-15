@@ -1,7 +1,8 @@
-"""Standardized logistic regression for the probability of a benign case."""
+"""Binary WDBC models with benign cases in probability column 1."""
 
 import warnings
 
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.exceptions import ConvergenceWarning
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
@@ -18,6 +19,35 @@ def fit_logistic(x_train, y_train, parameters, seed):
     with warnings.catch_warnings():
         warnings.simplefilter("error", ConvergenceWarning)
         return model.fit(x_train, y_train)
+
+
+def fit_model(name, x_train, y_train, parameters, seed):
+    if name == "logistic":
+        model = fit_logistic(x_train, y_train, parameters, seed)
+    elif name == "forest":
+        model = RandomForestClassifier(random_state=seed, n_jobs=1, **parameters)
+        model.fit(x_train, y_train)
+    elif name == "xgboost":
+        from xgboost import XGBClassifier
+
+        model = XGBClassifier(
+            objective="binary:logistic",
+            eval_metric="logloss",
+            random_state=seed,
+            n_jobs=1,
+            **parameters,
+        )
+        model.fit(x_train, y_train)
+    else:
+        raise ValueError(f"Unsupported model {name}")
+    if model.classes_.tolist() != [0, 1]:
+        raise ValueError("Expected binary labels with benign cases in class 1")
+    return model
+
+
+def benign_probability(model, x):
+    # Preserve estimator precision for sklearn's dtype-sensitive log_loss.
+    return model.predict_proba(x)[:, 1]
 
 
 def raw_coefficients(model):

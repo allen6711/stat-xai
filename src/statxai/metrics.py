@@ -56,12 +56,12 @@ def summarize(values):
     }
 
 
-def feature_summaries(names, reference, refits, ks):
+def feature_summaries(names, reference, refits, ks, method="shapley"):
     matrix = np.asarray(refits)
     features = [
         {
             "feature": name,
-            "method": "shapley",
+            "method": method,
             "reference": reference[j],
             **summarize(matrix[:, j]),
         }

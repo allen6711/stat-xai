@@ -1,4 +1,4 @@
-"""Run the logistic regression pilot from the project root."""
+"""Run the logistic pilot or the paired WDBC attribution check."""
 
 import argparse
 import os
@@ -11,8 +11,8 @@ from .io import execution_metadata, load_config, save_json
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("experiment", choices=["pilot"])
-    parser.add_argument("config", type=Path, help="Path to the pilot YAML configuration")
+    parser.add_argument("experiment", choices=["pilot", "methods"])
+    parser.add_argument("config", type=Path, help="Path to the YAML configuration")
     parser.add_argument("output", type=Path, help="Directory without an existing run.json")
     parser.add_argument("--refits", type=int, help="Override the number of bootstrap samples")
     args = parser.parse_args(argv)
@@ -24,16 +24,25 @@ def main(argv=None):
         config = load_config(args.config)
         if args.refits is not None:
             config["refits"] = args.refits
-        metadata = execution_metadata()
+        metadata = execution_metadata(config)
         data = wdbc(config["split_seed"], config["test_fraction"])
-        result = evaluate(data, config)
+        pilot = args.experiment == "pilot"
+        if pilot and (
+            set(config["models"]) != {"logistic"} or config["methods"] != ["shapley"]
+        ):
+            raise ValueError("Use the methods command for additional models or methods")
+        runs = {name: evaluate(data, config, name) for name in config["models"]}
+        result = runs["logistic"] if pilot else {"models": runs}
         save_json(path, {**metadata, **result})
-    except (ValueError, RuntimeError, OSError) as error:
+    except (ValueError, RuntimeError, OSError, ArithmeticError) as error:
         parser.error(str(error))
 
-    print(f"Saved {result['completed']} refits to {path}")
-    print(f"Reference AUROC {result['records'][0]['auroc']:.6f}")
-    print(f"Mean refit AUROC {result['summary']['auroc']['mean']:.6f}")
+    print(f"Saved {config['refits']} refits per model to {path}")
+    for run in runs.values():
+        print(
+            f"{run['model']} reference AUROC {run['records'][0]['auroc']:.6f}, "
+            f"mean refit AUROC {run['summary']['auroc']['mean']:.6f}"
+        )
 
 
 if __name__ == "__main__":

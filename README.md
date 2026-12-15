@@ -29,7 +29,7 @@ Among the original top five, selection frequencies ranged from 54% for
 to retraining on one fixed split. They do not establish population coverage
 or the clinical relevance of any feature.
 
-## Protocol
+### Pilot protocol
 
 The [pilot configuration](configs/pilot.yaml) uses scikit-learn's Wisconsin
 Diagnostic Breast Cancer data with 569 cases and 30 features. A stratified
@@ -52,6 +52,22 @@ Top-k sets break ties by dataset feature order. Jaccard similarity divides
 intersection size by union size. Selection frequency is the fraction of
 refits that include a feature in the top k. All summaries exclude fit 0
 and use sample SD.
+
+## Attribution methods
+
+The [paired WDBC check](configs/attribution.yaml) fits logistic regression,
+a random forest and XGBoost. Each model uses the same evaluation cases and
+three bootstrap draws. This small run checks the implementation.
+
+| Method | Global score |
+| --- | --- |
+| Interventional Shapley | Mean absolute contribution to benign log-odds (logistic), benign probability (forest) or raw margin (XGBoost) |
+| Marginal permutation | Mean increase in held-out log loss over 12 shuffles of one feature |
+| Marginal SAGE | Share of the reduction in log loss estimated with eight feature orderings per case |
+
+Both loss measures retain negative scores. Cross-method comparisons use
+rank correlation and top-k overlap. See the [definitions and numerical checks](docs/attribution.md)
+for background sampling, output scales and the forest threshold correction.
 
 ## Reproduce
 
@@ -81,14 +97,19 @@ prediction metrics and a 30-element `methods.shapley.values` vector in
 `names` order. The file also includes the fixed background means, evaluation
 indices, feature summaries, configuration and execution metadata.
 
-### OpenMP on macOS
+### Run all nine combinations
 
 The logistic pilot runs without XGBoost. On the tested Apple Silicon Mac,
 XGBoost 3.0.5 cannot find `libomp.dylib` by default. The import tests use
-the OpenMP runtime bundled with the pinned scikit-learn wheel. To check
-XGBoost in a separate process, set the fallback before Python starts.
+the OpenMP runtime bundled with the pinned scikit-learn wheel. For the
+paired run, set the same fallback before Python starts.
 
 ```sh
-DYLD_FALLBACK_LIBRARY_PATH="$PWD/.venv/lib/python3.12/site-packages/sklearn/.dylibs" \
-  uv run python -c 'import xgboost; print(xgboost.__version__)'
+if [ "$(uname -s)" = Darwin ]; then
+  export DYLD_FALLBACK_LIBRARY_PATH="$PWD/.venv/lib/python3.12/site-packages/sklearn/.dylibs"
+fi
+uv run python -m statxai.cli methods configs/attribution.yaml scratch/methods
 ```
+
+In `scratch/methods/run.json`, each entry under `models` contains its own
+records and refit summaries. Each record includes pairwise `rank_agreement`.
