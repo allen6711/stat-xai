@@ -23,6 +23,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     path = args.output / "run.json"
+    if args.output.is_symlink() or (args.output.exists() and not args.output.is_dir()):
+        parser.error(f"Expected a non-symlink output directory at {args.output}")
     if os.path.lexists(path):
         parser.error(f"{path} already exists. Choose a different output directory.")
     try:
@@ -61,7 +63,7 @@ def main(argv=None):
             return
         if "subsample_size" in config:
             raise ValueError("Use the biomedical command for the sensitivity experiment")
-        metadata = execution_metadata(config)
+        metadata = {**execution_metadata(config), **source_revision()}
         data = wdbc(config["split_seed"], config["test_fraction"])
         pilot = args.experiment == "pilot"
         if pilot and (

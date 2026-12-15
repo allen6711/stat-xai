@@ -19,10 +19,11 @@ from .attribution import (
 from .datasets import DataSplit
 from .metrics import compare_rankings, feature_summaries, prediction_metrics, summarize
 from .models import fit_model, positive_probability, raw_coefficients
-from .validation import validate_bootstrap, validate_config
+from .validation import positive_count, validate_bootstrap, validate_config
 
 
 def bootstrap_indices(n_train, refits, seed):
+    positive_count(n_train, "n_train")
     validate_bootstrap(refits, seed)
     rng = np.random.default_rng(seed)
     for _ in range(refits):
@@ -189,6 +190,25 @@ def evaluate(
     bootstrap_seed=None,
 ):
     n_train = len(data.y_train)
+    n_eval = len(data.y_eval)
+    for x, y, indices in (
+        (data.x_train, data.y_train, data.train_indices),
+        (data.x_eval, data.y_eval, data.eval_indices),
+    ):
+        if (
+            x.shape != (len(y), len(data.feature_names))
+            or y.ndim != 1
+            or indices.shape != y.shape
+            or indices.dtype.kind not in "iu"
+            or not np.isfinite(x).all()
+            or not np.isin(y, [0, 1]).all()
+        ):
+            raise ValueError("Expected finite, aligned features, binary labels and row IDs")
+    if (
+        np.unique(np.concatenate((data.train_indices, data.eval_indices))).size
+        != n_train + n_eval
+    ):
+        raise ValueError("Training and evaluation row IDs must be unique and disjoint")
     validate_config(config, n_features=data.x_train.shape[1], n_train=n_train)
     if "bootstrap_seed" in config:
         if bootstrap_seed is not None:

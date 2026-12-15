@@ -14,6 +14,16 @@ def donor_indices(n_train, count, seed):
 
 def linear_shapley(x_eval, background_mean, intercept, coefficients):
     """Use the original training mean, even when the fitted scaler changes."""
+    if (
+        x_eval.ndim != 2
+        or not x_eval.size
+        or np.shape(background_mean) != (x_eval.shape[1],)
+        or np.shape(coefficients) != (x_eval.shape[1],)
+        or not np.isfinite(x_eval).all()
+        or not np.isfinite([background_mean, coefficients]).all()
+        or not np.isfinite(intercept)
+    ):
+        raise ValueError("Expected finite, aligned features, background and coefficients")
     baseline = intercept + background_mean @ coefficients
     contributions = (x_eval - background_mean) * coefficients
     return float(baseline), contributions
@@ -52,7 +62,19 @@ def global_importance(contributions):
 
 def binary_loss(labels, probabilities):
     """Per-case negative log likelihood in nats."""
-    p = np.clip(np.asarray(probabilities, dtype=float), 1e-15, 1 - 1e-15)
+    labels = np.asarray(labels)
+    p = np.asarray(probabilities, dtype=float)
+    # SAGE has a scalar empty-coalition prediction. Permutation batches end in cases.
+    if (
+        labels.ndim != 1
+        or not labels.size
+        or not np.isin(labels, [0, 1]).all()
+        or (p.ndim and p.shape[-1] != labels.size)
+        or not np.isfinite(p).all()
+        or np.any((p < 0) | (p > 1))
+    ):
+        raise ValueError("Expected binary labels and aligned finite probabilities in [0, 1]")
+    p = np.clip(p, 1e-15, 1 - 1e-15)
     return -np.where(labels, np.log(p), np.log1p(-p))
 
 
@@ -77,6 +99,8 @@ def marginal_sage(model, x_eval, labels, donors, orders, seed):
     positive_count(len(donors), "donors")
     validate_seed(seed, "attribution_seed")
     n, p = x_eval.shape
+    if donors.ndim != 2 or donors.shape[1] != p or np.shape(labels) != (n,):
+        raise ValueError("Expected aligned evaluation cases, labels and donors")
     rng = np.random.default_rng(seed)
     paths = rng.random((orders * n, p)).argsort(axis=1)
     rows = np.arange(len(paths))

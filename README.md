@@ -177,6 +177,9 @@ To render a separate copy, run
 
 ## Reproduce
 
+The [validation guide](docs/validation.md) gives the full replay command,
+numerical checks, archive comparisons and recovery procedure.
+
 Use Python 3.12 and uv from the project root. The dependency versions follow
 the [reference project](https://github.com/allen6711/statxai).
 

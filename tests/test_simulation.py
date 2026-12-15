@@ -239,3 +239,46 @@ def test_one_refit_and_single_class_failure(config, tmp_path):
     with pytest.raises(ValueError, match="both classes"):
         simulate({**config, "intercept": 1000}, tmp_path / "failed")
     assert not (tmp_path / "failed").exists()
+
+
+def test_interrupt_resume_and_unexpected_files(tmp_path, config, monkeypatch):
+    output = tmp_path / "resume"
+    calls = []
+
+    def interrupt(config, i, r, params):
+        calls.append((i, r))
+        if len(calls) == 3:
+            raise KeyboardInterrupt
+        return trial(config, i, r, params)
+
+    monkeypatch.setattr(simulation, "trial", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        simulate(config, output)
+    assert not output.exists()
+    (folder,) = (tmp_path / ".statxai-checkpoints" / output.name).iterdir()
+    assert sorted(p.name for p in folder.iterdir()) == ["0-0.json", "0-1.json"]
+    extra = folder / "unrelated.bin"
+    extra.write_text("not a checkpoint")
+    with pytest.raises(ValueError, match="Unexpected checkpoint"):
+        simulate(config, output)
+    extra.unlink()
+    (folder / "incomplete.tmp").write_text("{")
+    resumed = simulate(config, output)
+    assert resumed["cached"] == 2
+    assert calls[3:] == [(0, 2), (1, 0), (1, 1), (1, 2)]
+    simulate(config, tmp_path / "uninterrupted")
+    compare_science(output, tmp_path / "uninterrupted")
+
+
+def test_failed_worker_and_symlinked_cache(tmp_path, config):
+    # With this seed, the first two-row training dataset has only one class.
+    config.update(sizes=[2], workers=2, refits=1, interactions=[False], repetitions=1)
+    output = tmp_path / "failed"
+    with pytest.raises(
+        ValueError, match="Dataset 0-0 failed: Replicate 0 contains only one class"
+    ):
+        simulate(config, output)
+    assert not output.exists()
+    (tmp_path / ".statxai-checkpoints" / "alias").symlink_to(tmp_path, target_is_directory=True)
+    with pytest.raises(ValueError, match="Symlinked checkpoint"):
+        simulate(config, tmp_path / "alias")
