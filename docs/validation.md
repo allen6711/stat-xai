@@ -33,10 +33,10 @@ defined. Ordinary pytest uses small cases, including deliberate mutations.
 The tested Mac ran macOS 15.0 arm64, Python 3.12.4, uv 0.11.32, NumPy 2.2.4,
 SciPy 1.16.2, pandas 2.2.3, scikit-learn 1.7.2, SHAP 0.49.1, XGBoost 3.0.5,
 Matplotlib 3.10.6, pytest 8.4.2 and Ruff 0.13.2. A direct XGBoost import
-failed to locate `libomp.dylib` on this machine. On macOS the command
-defaults the child processes' OpenMP fallback to scikit-learn's bundled
-library when present. See the [standalone commands](../README.md#run-the-paired-check-and-biomedical-experiment)
-for XGBoost. A different wheel, BLAS or renderer can affect reproducibility.
+failed to locate `libomp.dylib` on this machine. The
+[reproduction guide](reproducibility.md) describes the current loader probe
+and tested fallback. A different wheel, BLAS or renderer can affect
+reproducibility.
 
 | Check | Before changes | After changes |
 | --- | ---: | ---: |
