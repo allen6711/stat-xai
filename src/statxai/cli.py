@@ -1,18 +1,22 @@
-"""Run WDBC attribution studies or the Gaussian Monte Carlo simulation."""
+"""Run WDBC attribution studies, the Gaussian simulation or the analytical benchmark."""
 
 import argparse
 import os
 from pathlib import Path
+from time import perf_counter
 
+from .analytical import benchmark
 from .biomedical import biomedical
 from .bootstrap import evaluate
 from .datasets import wdbc
-from .io import execution_metadata, load_config, save_json
+from .io import execution_metadata, load_config, save_json, source_revision
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("experiment", choices=["pilot", "methods", "biomedical", "simulation"])
+    parser.add_argument(
+        "experiment", choices=["pilot", "methods", "biomedical", "simulation", "analytical"]
+    )
     parser.add_argument("config", type=Path, help="Path to the YAML configuration")
     parser.add_argument("output", type=Path, help="Directory without an existing run.json")
     parser.add_argument("--refits", type=int, help="Override the number of bootstrap samples")
@@ -23,6 +27,19 @@ def main(argv=None):
         parser.error(f"{path} already exists. Choose a different output directory.")
     try:
         config = load_config(args.config)
+        if args.experiment == "analytical":
+            if args.refits is not None:
+                raise ValueError("--refits does not apply to the analytical benchmark")
+            if "rho" not in config:
+                raise ValueError("Expected an analytical configuration")
+            start = perf_counter()
+            metadata = {"config": config, **execution_metadata(config), **source_revision()}
+            result = benchmark(config)
+            save_json(path, {**metadata, **result, "seconds": perf_counter() - start})
+            print(f"Saved {result['completed']} analytical settings to {path}")
+            return
+        if "rho" in config:
+            raise ValueError("Use the analytical command for the Gaussian benchmark")
         if args.refits is not None:
             config["refits"] = args.refits
         if args.experiment == "simulation":

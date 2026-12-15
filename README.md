@@ -138,6 +138,19 @@ scientific values in the [reference CSVs](https://github.com/allen6711/statxai/t
 See the [simulation protocol](docs/simulation.md) for the seed hierarchy,
 Monte Carlo standard errors, checkpoint recovery and interpretation.
 
+## Analytical Gaussian benchmark
+
+Can an unused feature receive credit? Fix the prediction at X₁ and let X₂
+be a correlated standard normal feature. Interventional Shapley gives X₂
+zero credit for every observation. Conditional Shapley gives it ρX₂/2
+because observing X₂ first informs the expected value of X₁.
+
+At ρ = 0.9 the mean absolute conditional attribution was 0.359946
+(MCSE 0.000608), compared with the population value 0.359048. All seven
+settings used 200,000 independent pairs each. The difference between games
+arises with the function held fixed, without any retraining.
+See the [derivation](docs/analytical.md) and [verified archive](results/analytical/run.json).
+
 ## Reproduce
 
 Use Python 3.12 and uv from the project root. The dependency versions follow
@@ -153,6 +166,7 @@ uv run python -m statxai.cli pilot configs/pilot.yaml scratch/pilot-five --refit
 uv run python -m statxai.cli pilot configs/pilot.yaml scratch/pilot-full
 uv run python -m statxai.cli simulation configs/simulation_smoke.yaml scratch/simulation-smoke
 uv run python -m statxai.cli simulation configs/simulation_full.yaml scratch/simulation-full
+uv run python -m statxai.cli analytical configs/analytical.yaml scratch/analytical-check
 ```
 
 Provide the configuration and a fresh output directory for each run. The
