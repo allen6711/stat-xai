@@ -147,6 +147,21 @@ def test_partial_resume_only_runs_missing_tasks(tmp_path, config, monkeypatch):
     assert len(list(folder.glob("*.json"))) == 6
 
 
+def test_parallel_resume_with_cached_first_row(tmp_path, config):
+    config["workers"] = 2
+    full, resumed = tmp_path / "full", tmp_path / "resumed"
+    manifest = simulate(config, full)
+    folder = checkpoints(resumed, manifest)
+    folder.mkdir(parents=True)
+    # Deliberately vary JSON key order in the first returned row.
+    saved = json.loads((checkpoints(full, manifest) / "0-0.json").read_bytes())
+    saved["row"] = dict(reversed(saved["row"].items()))
+    (folder / "0-0.json").write_text(json.dumps(saved))
+    result = simulate(config, resumed)
+    assert result["cached"] == 1 and result["completed"] == 6
+    compare_science(full, resumed)
+
+
 @pytest.fixture
 def saved(tmp_path, config):
     config.update(interactions=[False], repetitions=1)

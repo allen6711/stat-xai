@@ -4,18 +4,16 @@ import argparse
 import hashlib
 import json
 import math
-import os
 import statistics
 import subprocess
-import sys
-import sysconfig
 from pathlib import Path
 from time import perf_counter
 
 import pandas as pd
 
+from .io import source_revision
 from .report_data import COLUMNS, LABELS, require
-from .simulation import run_signature
+from .runtime import environment, experiment, fresh_directory, render
 
 # Compare all remaining JSON fields, including protocol, indices and diagnostic values.
 PROVENANCE = {
@@ -139,6 +137,7 @@ def csv(path):
 def compare_frame(name, left, right, keys, metrics, errors):
     for frame in (left, right):
         require(frame.columns.tolist() == left.columns.tolist(), f"Schema mismatch in {name}")
+        require(frame.dtypes.equals(left.dtypes), f"Column types changed in {name}")
         require(not frame.duplicated(keys).any(), f"Duplicate rows in {name}")
         require(not frame.isna().any().any(), f"Missing values in {name}")
     a, b = (frame.set_index(keys)[metrics] for frame in (left, right))
@@ -175,6 +174,8 @@ def check_aggregation(folder, errors):
 
 
 def compare_simulation(reference, fresh, errors):
+    from .simulation import run_signature
+
     for folder in (reference, fresh):
         manifest = read(folder / "run.json")
         require(
@@ -214,6 +215,9 @@ def verify_manifest(folder, inputs):
         if field == "source" and folder == Path("reports"):
             continue  # Checked against the historical Git revision separately.
         for name, digest in hashes.items():
+            require(
+                (root / name).resolve().is_relative_to(root.resolve()), "Invalid manifest path"
+            )
             require(sha(root / name) == digest, f"Checksum mismatch for {root / name}")
     return manifest
 
@@ -221,6 +225,7 @@ def verify_manifest(folder, inputs):
 def compare_reports(folder, inputs, errors, *, new_timings):
     reference = Path("reports")
     manifest = verify_manifest(folder, inputs)
+    check_revision(manifest, folder)
     original = read(reference / "manifest.json")
     require(manifest.keys() == original.keys(), "Report manifest schema changed")
     for key in ("backend", "png_dpi"):
@@ -253,6 +258,14 @@ def compare_reports(folder, inputs, errors, *, new_timings):
     }
 
 
+def check_revision(manifest, folder):
+    expected = source_revision()
+    for field, value in expected.items():
+        require(
+            field in manifest and manifest[field] == value, f"Unexpected {field} in {folder}"
+        )
+
+
 def historical_sources(archive):
     meta = read(archive)
     revision = meta.get("git_commit")
@@ -282,6 +295,7 @@ def compare(output):
             continue
         left, right = read(historical / name), read(fresh / name)
         if name.endswith("/run.json"):
+            check_revision(right, name)
             provenance[name] = historical_sources(historical / name)
             runtimes[name] = right["seconds"]
         elif isinstance(left, dict):
@@ -299,6 +313,7 @@ def compare(output):
         errors.extend(compare_json(name, left, right, field=field))
     checks = {
         "provenance": provenance,
+        "replay_revision": source_revision(),
         "experiment_seconds": runtimes,
         "simulation_values": compare_simulation(
             historical / "simulation", fresh / "simulation", errors
@@ -319,41 +334,13 @@ def compare(output):
 
 
 def replay(output):
-    for protected in ("results", "reports"):
-        require(
-            not output.resolve().is_relative_to(Path(protected).resolve()),
-            "Use a fresh scratch directory",
-        )
-    output.mkdir(parents=True, exist_ok=False)
-    env = os.environ.copy()
-    env.setdefault("MPLCONFIGDIR", str(Path.cwd() / ".cache/matplotlib"))
-    env.setdefault("XDG_CACHE_HOME", str(Path.cwd() / ".cache"))
-    if sys.platform == "darwin":
-        libs = Path(sysconfig.get_path("platlib")) / "sklearn/.dylibs"
-        if (libs / "libomp.dylib").exists():
-            env.setdefault("DYLD_FALLBACK_LIBRARY_PATH", str(libs))
+    fresh_directory(output)
+    env = environment()
     fresh = output / "results"
     for name in ("pilot", "biomedical", "simulation", "analytical"):
-        config = "simulation_full" if name == "simulation" else name
-        subprocess.run(
-            [sys.executable, "-m", "statxai.cli", name, f"configs/{config}.yaml", fresh / name],
-            check=True,
-            env=env,
-        )
-    for inputs, dest in [("results", "archive-reports"), (fresh, "fresh-reports")]:
-        subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "statxai.visualization",
-                "--results",
-                inputs,
-                "--output",
-                output / dest,
-            ],
-            env=env,
-            check=True,
-        )
+        experiment(name, fresh / name, env)
+    render("results", output / "archive-reports", env)
+    render(fresh, output / "fresh-reports", env)
 
 
 def main():
@@ -366,9 +353,13 @@ def main():
     checks["elapsed_seconds"] = perf_counter() - start
     summary = json.dumps(checks, indent=2, allow_nan=False)
     (output / "comparison.json").write_text(summary + "\n", encoding="utf-8")
-    print(summary)
     if checks["differences"]:
+        print(
+            f"{len(checks['differences'])} differences recorded in {output / 'comparison.json'}"
+        )
+        print(json.dumps(checks["differences"][:3], indent=2))
         raise SystemExit("Scientific regression differences detected")
+    print(summary)
 
 
 if __name__ == "__main__":
