@@ -102,10 +102,20 @@ def _check_fit(run, names, model, condition=None):
         "Invalid evaluation split",
     )
     _numbers(run["background_mean"], len(names), "background")
+    training = np.asarray(reference["train_indices"])
+    rng = np.random.default_rng(run["config"]["bootstrap_seed"])
+    if biomedical:
+        config = run["config"]
+        donors = np.random.default_rng(config["donor_seed"]).choice(
+            training, config["donors"], replace=False
+        )
+        require(run["donor_indices"] == donors.tolist(), "Incorrect donor indices")
     prediction = ["auroc", "log_loss"] + (["fit_predict_seconds"] if biomedical else [])
     for record in records:
         ids = record["train_indices"]
-        require(len(ids) == size and train.issuperset(ids), "Unexpected training indices")
+        require(len(ids) == size and all(type(i) is int for i in ids), "Invalid training IDs")
+        if record["replicate"]:
+            require(ids == rng.choice(training, size).tolist(), "Unexpected bootstrap indices")
         require(set(record["methods"]) == set(methods), "Unexpected methods")
         _numbers([record[key] for key in prediction], len(prediction), "prediction metrics")
         require(
@@ -135,12 +145,16 @@ def _check_fit(run, names, model, condition=None):
         if biomedical:
             metrics.append("seconds")
         for key in metrics:
-            _check_row(run["summary"][method][key], summarize(r[key] for r in rows), key)
+            stats = summarize(r[key] for r in rows)
+            if key.startswith("exact_"):
+                stats["matches"] = sum(r[key] for r in rows)
+            _check_row(run["summary"][method][key], stats, key)
         expected.extend(
             feature_summaries(names, original, [r["values"] for r in rows], KS, method)
         )
     require(len(run["features"]) == len(expected), "Incomplete feature summaries")
     for row, values in zip(run["features"], expected, strict=True):
+        require(row.keys() == values.keys(), "Invalid feature summary columns")
         _check_row(row, values, "feature summary")
 
 
@@ -371,7 +385,7 @@ def build_tables(pilot, runs, settings):
     for run in runs:
         keys = dict(model=run["model"], condition=run["condition"])
         for name in ("features", "fixed_fit", "method_pairs"):
-            rows[name].extend({**keys, **r} for r in run.get(name, []))
+            rows[name].extend({**r, **keys} for r in run.get(name, []))
         summary = run["summary"]
         for method in METHODS:
             rows["biomedical"].append(

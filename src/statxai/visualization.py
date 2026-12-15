@@ -6,6 +6,7 @@ import json
 import os
 import platform
 import re
+import shutil
 from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
@@ -483,7 +484,7 @@ def _stage(folder, pilot, tables, analytical):
 
 def _check_destination(output, replace):
     paths = [output / name for name in ("tables", "figures", "manifest.json")]
-    if any(p.is_symlink() for p in paths):
+    if output.is_symlink() or any(p.is_symlink() for p in paths):
         raise ValueError("Refusing a symlinked report destination")
     if not any(p.exists() for p in paths):
         return None
@@ -493,49 +494,77 @@ def _check_destination(output, replace):
         )
     if not paths[-1].is_file():
         raise ValueError("Cannot replace reports without a manifest")
-    return json.loads(paths[-1].read_bytes())["output_sha256"]
+    manifest = json.loads(paths[-1].read_bytes())
+    if not isinstance(manifest, dict) or not all(
+        isinstance(manifest.get(key), dict) and manifest[key]
+        for key in ("input_sha256", "source_sha256", "output_sha256")
+    ):
+        raise ValueError("Invalid report manifest")
+    return manifest["output_sha256"]
 
 
 def _publish(stage, output, previous, hashes):
     output.mkdir(parents=True, exist_ok=True)
-    require(_check_destination(output, previous is not None) == previous, "Destination changed")
-    if previous is not None:
-        require(
-            isinstance(previous, dict)
-            and previous.keys() == hashes.keys()
-            and all(
-                (output / name).is_file() and not (output / name).is_symlink()
-                for name in hashes
-            )
-            and _hashes(output, hashes) == previous,
-            "Refusing to replace modified or incomplete reports",
-        )
-    # Keep unrelated files in place. Install the manifest last as the completion marker.
-    backup = stage / "previous"
-    installed = []
-    moved = []
+    # Reserve the destination across writers. A hard stop leaves a visible recovery directory.
+    backup = output / ".statxai-publish"
+    backup.mkdir()
     files = [*hashes, "manifest.json"]
+    installed = []
+    created = []
+    replacing = False
     try:
+        require(
+            _check_destination(output, previous is not None) == previous, "Destination changed"
+        )
         if previous is not None:
-            for name in reversed(files):
+            require(
+                previous.keys() == hashes.keys()
+                and all(
+                    (output / p).is_file() and not (output / p).is_symlink() for p in hashes
+                )
+                and _hashes(output, hashes) == previous,
+                "Refusing to replace modified or incomplete reports",
+            )
+            # Preserve a complete old generation before removing the completion marker.
+            for name in files:
                 (backup / name).parent.mkdir(parents=True, exist_ok=True)
-                (output / name).rename(backup / name)
-                moved.append(name)
+                (backup / name).hardlink_to(output / name)
+            replacing = True
+            (output / "manifest.json").unlink()
         for name in files:
-            (output / name).parent.mkdir(parents=True, exist_ok=True)
-            (output / name).hardlink_to(stage / name)
+            target = output / name
+            if not target.parent.exists():
+                target.parent.mkdir()
+                created.append(target.parent)
+            if replacing and name != "manifest.json":
+                (stage / name).replace(target)
+            else:
+                target.hardlink_to(stage / name)
             installed.append(name)
     except BaseException:
-        for name in reversed(installed):
-            (output / name).unlink()
-        for name in reversed(moved):
-            (backup / name).rename(output / name)
+        # A failed rollback must leave the backup available outside the staging directory.
+        if replacing:
+            for name in files:
+                recovery = stage / "restore"
+                recovery.hardlink_to(backup / name)
+                recovery.replace(output / name)
+                # A rename between links to the same inode may be a no-op.
+                recovery.unlink(missing_ok=True)
+        else:
+            for name in reversed(installed):
+                (output / name).unlink()
+            for directory in created:
+                if not any(directory.iterdir()):
+                    directory.rmdir()
+        shutil.rmtree(backup)
         raise
+    shutil.rmtree(backup)
 
 
 def generate(results=Path("results"), output=Path("reports"), *, replace=False):
     start = perf_counter()
     started = datetime.now(UTC).isoformat()
+    require(not Path(output).is_symlink(), "Refusing a symlinked report destination")
     results, output = Path(results).resolve(), Path(output).resolve()
     require(
         not results.is_relative_to(output) and not output.is_relative_to(results),

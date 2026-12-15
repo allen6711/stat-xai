@@ -95,6 +95,10 @@ def test_archive_inventory(archives):
         ("biomedical/run", "files.1", "../bad.json"),
         ("biomedical/original_logistic", "names.0", "texture error"),
         ("biomedical/original_logistic", "fixed_fit.0.seed", 901),
+        ("biomedical/original_logistic", "features.0.model", "wrong"),
+        ("biomedical/original_logistic", "summary.shapley.exact_5.matches", 999),
+        ("biomedical/original_logistic", "donor_indices.0", -1),
+        ("biomedical/original_logistic", "records.1.train_indices.0", 517),
         ("biomedical/original_logistic", "model", "forest"),
         ("biomedical/original_logistic", "method_pairs.0.first", "other"),
         ("biomedical/original_pairs", "0.r", None),
@@ -355,7 +359,7 @@ def test_headless_no_model_libraries():
             sys.executable,
             "-c",
             "import sys, statxai.visualization; "
-            "assert not {'shap','xgboost'}.intersection(sys.modules)",
+            "assert not {'shap','xgboost','sklearn'}.intersection(sys.modules)",
         ],
         check=True,
     )
@@ -432,3 +436,71 @@ def test_reject_unsafe_destinations(tmp_path):
     with pytest.raises(ValueError, match="symlink"):
         viz.generate(inputs, output, replace=True)
     assert not list(inputs.iterdir())
+
+
+def test_symlinked_output_and_non_mapping_manifest(tmp_path):
+    alias = tmp_path / "alias"
+    alias.symlink_to(tmp_path, target_is_directory=True)
+    with pytest.raises(ValueError, match="symlink"):
+        viz.generate(RESULTS, alias)
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text("[]")
+    with pytest.raises(ValueError, match="manifest"):
+        viz.generate(RESULTS, tmp_path, replace=True)
+
+
+def report_copy(tmp_path, published):
+    output, stage = tmp_path / "reports", tmp_path / "stage"
+    for folder in (output, stage):
+        shutil.copytree(published, folder)
+    previous = json.loads((output / "manifest.json").read_bytes())["output_sha256"]
+    (stage / "figures/analytical.png").write_bytes(b"replacement")
+    hashes = {name: digest(stage / name) for name in previous}
+    (stage / "manifest.json").write_text(json.dumps({"output_sha256": hashes}))
+    return output, stage, previous, hashes
+
+
+def test_failed_replacement_rolls_back_and_excludes_second_writer(
+    tmp_path, published, monkeypatch
+):
+    output, stage, previous, hashes = report_copy(tmp_path, published)
+    original = Path.replace
+
+    def fail(source, target):
+        if source == stage / "figures/analytical.svg":
+            with pytest.raises(FileExistsError):
+                viz._publish(stage, output, previous, hashes)
+            raise PermissionError("controlled replacement failure")
+        return original(source, target)
+
+    monkeypatch.setattr(Path, "replace", fail)
+    with pytest.raises(PermissionError, match="controlled"):
+        viz._publish(stage, output, previous, hashes)
+    assert not (output / ".statxai-publish").exists()
+    assert digest(output / "manifest.json") == digest(published / "manifest.json")
+    assert all(digest(output / k) == v for k, v in previous.items())
+
+
+def test_process_exit_leaves_complete_previous_generation(tmp_path, published):
+    output, stage, previous, _ = report_copy(tmp_path, published)
+    program = """
+import json,os,sys
+from pathlib import Path
+from statxai.visualization import _publish
+stage,output=map(Path,sys.argv[1:])
+def hashes(root):
+    return json.loads((root/'manifest.json').read_bytes())['output_sha256']
+replace=Path.replace
+def stop(source,target):
+    replace(source,target)
+    os._exit(73)
+Path.replace=stop
+_publish(stage,output,hashes(output),hashes(stage))
+"""
+    result = subprocess.run([sys.executable, "-c", program, stage, output], check=False)
+    assert result.returncode == 73
+    assert not (output / "manifest.json").exists()
+    backup = output / ".statxai-publish"
+    assert digest(backup / "manifest.json") == digest(published / "manifest.json")
+    assert all(digest(backup / k) == v for k, v in previous.items())
+    assert (output / "figures/analytical.png").read_bytes() == b"replacement"
