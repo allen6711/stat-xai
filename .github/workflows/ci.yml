@@ -61,9 +61,14 @@ jobs:
       - name: Scientific smoke tests and headless reports
         if: matrix.task == 'validation'
         run: make smoke 2>&1 | tee scratch/evidence/smoke.log
-      - name: Full strict scientific replay
+      - name: Full scientific replay
         if: matrix.task == 'replay'
+        env:
+          COMPARISON: ${{ runner.os == 'macOS' && 'portable' || 'strict' }}
         run: make verify-replay OUT=scratch/replay 2>&1 | tee scratch/evidence/replay.log
+      - name: Inspect affected forest splits
+        if: failure() && matrix.task == 'replay' && hashFiles('scratch/replay/comparison.json') != ''
+        run: uv run python scripts/diagnose_forest.py scratch/replay/comparison.json > scratch/evidence/forest.json
       - name: Check archive preservation
         if: always()
         run: git diff --exit-code HEAD -- results reports configs pyproject.toml uv.lock

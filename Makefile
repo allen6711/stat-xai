@@ -1,4 +1,5 @@
 OUT ?= scratch/reproduction
+COMPARISON ?= strict
 export UV_LOCKED = 1
 export OPENBLAS_NUM_THREADS = 1
 export OMP_NUM_THREADS = 1
@@ -47,4 +48,4 @@ verify-integrity:
 
 verify-replay: OUT = scratch/full-reproduction
 verify-replay:
-	uv run python -m statxai.regression "$(OUT)"
+	uv run python -m statxai.regression "$(OUT)" --comparison "$(COMPARISON)"

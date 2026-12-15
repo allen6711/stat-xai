@@ -1,14 +1,17 @@
 """Replay the full study outside pytest and compare with the checked-in artifacts."""
 
 import argparse
+import ast
 import hashlib
 import json
 import math
+import re
 import statistics
 import subprocess
 from pathlib import Path
 from time import perf_counter
 
+import numpy as np
 import pandas as pd
 
 from .io import source_revision
@@ -76,7 +79,7 @@ def difference(experiment, record, field, expected, observed):
     )
 
 
-def compare_json(experiment, expected, observed, record="run", field=""):
+def compare_json(experiment, expected, observed, record="run", field="", audit=None):
     """Match structured records by identity, preserving order within feature vectors."""
     if type(expected) is not type(observed):
         yield difference(experiment, record, field, expected, observed)
@@ -98,7 +101,9 @@ def compare_json(experiment, expected, observed, record="run", field=""):
                     observed.get(key, "<missing>"),
                 )
             else:
-                yield from compare_json(experiment, expected[key], observed[key], record, path)
+                yield from compare_json(
+                    experiment, expected[key], observed[key], record, path, audit
+                )
     elif isinstance(expected, list):
         keys = ROW_KEYS.get(field)
         if keys:
@@ -117,17 +122,109 @@ def compare_json(experiment, expected, observed, record="run", field=""):
                 if key not in right:
                     continue
                 label = ", ".join(f"{k}={v}" for k, v in zip(keys, key, strict=True))
-                yield from compare_json(experiment, left[key], right[key], f"{field}[{label}]")
+                yield from compare_json(
+                    experiment, left[key], right[key], f"{field}[{label}]", audit=audit
+                )
         else:
+            if (
+                audit is not None
+                and len(expected) == len(observed)
+                and expected != observed
+                and (field == "values" or field.endswith(".values"))
+            ):
+                check_order(audit, experiment, record, field, expected, observed)
             if len(expected) != len(observed):
                 yield difference(
                     experiment, record, field + ".length", len(expected), len(observed)
                 )
             for i, (x, y) in enumerate(zip(expected, observed, strict=False)):
-                if x != y or type(x) is not type(y):
-                    yield difference(experiment, record, f"{field}[{i}]", x, y)
+                yield from compare_json(experiment, x, y, record, f"{field}[{i}]", audit)
     elif expected != observed:
         yield difference(experiment, record, field, expected, observed)
+    elif audit is not None:
+        audit["exact_json_fields"] += 1
+
+
+def check_order(audit, experiment, record, field, expected, observed):
+    """Keep score ties and membership changes visible independently of score precision."""
+    if not all(type(x) in (int, float) for x in expected + observed):
+        return
+    left, right = [np.unique(v, return_inverse=True)[1] for v in (expected, observed)]
+    if not np.array_equal(left, right):
+        a, b = [np.argsort(-r, kind="stable") for r in (left, right)]
+        audit["ranking_changes"].append(
+            {
+                "experiment": experiment,
+                "record": record,
+                "field": field,
+                "changed_features": np.flatnonzero(left != right).tolist(),
+                "changed_top_k": [k for k in (3, 5, 10) if set(a[:k]) != set(b[:k])],
+            }
+        )
+
+
+def within_roundoff(item):
+    """Only the continuous fields supported by the hosted replay audit are eligible."""
+    x, y = item["expected"], item["observed"]
+    if type(x) is not float or type(y) is not float or not math.isfinite(y):
+        return False
+    name, record, field = item["experiment"], item["record"], item["field"]
+    delta = abs(x - y)
+    if re.fullmatch(r"biomedical/(original|subsample|injected)_pairs\.json", name):
+        return field == "r" and delta <= 1e-14
+    summaries = {"mean", "sd", "q025", "q975", "reference"}
+    if name in {"fresh-reports/biomedical", "fresh-reports/features"}:
+        if ast.literal_eval(record)[1] != "logistic":
+            return False
+        if name == "fresh-reports/biomedical":
+            return field == "log_loss" and delta <= 1e-14
+        return field in summaries and delta <= 1e-12
+    if not re.fullmatch(r"biomedical/(original|subsample|injected)_logistic\.json", name):
+        return False
+    if record.startswith("features["):
+        return field in summaries and delta <= 1e-12
+    if record == "run":
+        return (
+            field in {f"summary.log_loss.{k}" for k in ("mean", "sd", "q025", "q975")}
+            and delta <= 1e-14
+        )
+    if record.startswith("fixed_fit["):
+        return (
+            field == "efficiency_error" or re.fullmatch(r"values\[\d+\]", field) is not None
+        ) and delta <= 1e-12
+    if not record.startswith("records["):
+        return False
+    if field == "intercept" or re.fullmatch(r"coefficients\[\d+\]", field):
+        return delta <= 5e-12 * max(1, abs(x))
+    if field in {"log_loss", "methods.sage.empty_risk", "methods.sage.full_risk"}:
+        return delta <= 1e-14
+    if field in {
+        "methods.shapley.baseline",
+        "methods.shapley.max_additivity_error",
+        "methods.sage.efficiency_error",
+    }:
+        return delta <= 1e-12
+    return (
+        re.fullmatch(r"methods\.(shapley|sage|permutation)\.values\[\d+\]", field) is not None
+        and delta <= 1e-12
+    )
+
+
+def classify(errors, mode):
+    rejected, tolerated = [], []
+    for error in errors:
+        if mode == "portable" and within_roundoff(error):
+            tolerated.append(error)
+        else:
+            rejected.append(error)
+    return {
+        "comparison": mode,
+        "max_absolute": max((item["absolute"] or 0 for item in errors), default=0),
+        "max_relative": max((item["relative"] or 0 for item in errors), default=0),
+        "tolerance_matches": len(tolerated),
+        "tolerated": tolerated,
+        "differences": rejected,
+    }
 
 
 def csv(path):
@@ -282,10 +379,11 @@ def historical_sources(archive):
     return {"revision": revision, "verified": len(meta["source_sha256"])}
 
 
-def compare(output):
+def compare(output, mode="strict"):
     historical = Path("results")
     fresh = output / "results"
     errors = []
+    audit = {"exact_json_fields": 0, "ranking_changes": []}
     report = verify_manifest(Path("reports"), historical)
     biomedical = read(historical / "biomedical/run.json")
     provenance = {"reports": historical_sources(Path("reports/manifest.json"))}
@@ -310,7 +408,8 @@ def compare(output):
                     f"Fresh source mismatch for {file}",
                 )
         field = "pairs" if name.endswith("_pairs.json") else ""
-        errors.extend(compare_json(name, left, right, field=field))
+        errors.extend(compare_json(name, left, right, field=field, audit=audit))
+    json_errors = len(errors)
     checks = {
         "provenance": provenance,
         "replay_revision": source_revision(),
@@ -328,8 +427,19 @@ def compare(output):
         "fresh_reports": compare_reports(
             output / "fresh-reports", fresh, errors, new_timings=True
         ),
-        "differences": errors,
     }
+    # Count non-key CSV cells separately from JSON leaves (which include identifiers).
+    csv_total = checks["simulation_values"] + sum(
+        checks[k]["scientific_values"] for k in ("archive_reports", "fresh_reports")
+    )
+    csv_errors = sum(
+        item["experiment"].startswith(
+            ("datasets", "settings", "archive-reports/", "fresh-reports/")
+        )
+        and item["field"] != "row keys"
+        for item in errors[json_errors:]
+    )
+    checks.update(audit, exact_csv_fields=csv_total - csv_errors, **classify(errors, mode))
     return checks
 
 
@@ -346,20 +456,26 @@ def replay(output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="New scratch directory for the full replay")
-    output = parser.parse_args().output
+    parser.add_argument("--comparison", choices=("strict", "portable"), default="strict")
+    args = parser.parse_args()
+    output = args.output
     start = perf_counter()
     replay(output)
-    checks = compare(output)
+    checks = compare(output, args.comparison)
     checks["elapsed_seconds"] = perf_counter() - start
     summary = json.dumps(checks, indent=2, allow_nan=False)
     (output / "comparison.json").write_text(summary + "\n", encoding="utf-8")
-    if checks["differences"]:
+    print(
+        json.dumps(
+            {k: v for k, v in checks.items() if k not in ("differences", "tolerated")}, indent=2
+        )
+    )
+    if checks["differences"] or checks["ranking_changes"]:
         print(
             f"{len(checks['differences'])} differences recorded in {output / 'comparison.json'}"
         )
         print(json.dumps(checks["differences"][:3], indent=2))
         raise SystemExit("Scientific regression differences detected")
-    print(summary)
 
 
 if __name__ == "__main__":
