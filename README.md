@@ -151,6 +151,30 @@ settings used 200,000 independent pairs each. The difference between games
 arises with the function held fixed, without any retraining.
 See the [derivation](docs/analytical.md) and [verified archive](results/analytical/run.json).
 
+## Results and figures
+
+The [reporting guide](docs/results.md) explains how the archived experiments
+produce seven tables and eight figures without retraining. Three views
+address the main research questions.
+
+- [Discrimination and ranking stability](reports/figures/discrimination.png)
+  compares refits with the same AUROC and different top-five sets.
+- [Correlated proxy attribution](reports/figures/proxy.png) shows how proxy
+  importance varies with dependence, training size and interaction.
+- [Conditional and interventional Shapley](reports/figures/analytical.png)
+  compares the two games for a fixed prediction function.
+
+Browse the [pilot](reports/tables/pilot.csv),
+[biomedical summaries](reports/tables/biomedical.csv),
+[feature summaries](reports/tables/features.csv),
+[fixed-fit controls](reports/tables/fixed_fit.csv),
+[method pairs](reports/tables/method_pairs.csv),
+[rank correlations](reports/tables/rank_correlations.csv) and
+[simulation means and MCSEs](reports/tables/simulation.csv).
+
+To render a separate copy, run
+`uv run python -m statxai.visualization --output scratch/report-check`.
+
 ## Reproduce
 
 Use Python 3.12 and uv from the project root. The dependency versions follow
