@@ -14,12 +14,14 @@ place, run `uv run python -m statxai.visualization --replace`. Replacement
 requires the prior manifest and matching checksums for all 23 managed
 outputs. Save edited files separately and use a fresh destination if a
 checksum differs. Input and output directories must be separate.
+After an interrupted replacement, follow the [recovery procedure](validation.md#report-recovery).
 
 ## Inputs and provenance
 
 Every table and figure comes from the local experiment archives. Reporting
-validates the study design and archived summaries without fitting models,
-drawing samples or loading SHAP or XGBoost.
+reconstructs the seeded bootstrap and donor indices to check the archived
+draws. It validates summaries without fitting models or importing
+scikit-learn, SHAP or XGBoost.
 
 - [Pilot](../results/pilot/run.json) contains a reference fit and 100 refits.
 - The [biomedical manifest](../results/biomedical/run.json) lists nine
