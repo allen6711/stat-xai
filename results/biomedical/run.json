@@ -1,0 +1,111 @@
+{
+  "started_at_utc": "2026-12-15T01:27:28.213055+00:00",
+  "python": "3.12.4",
+  "platform": "macOS-15.0-arm64-arm-64bit",
+  "packages": {
+    "statxai": "0.1.0",
+    "numpy": "2.2.4",
+    "scipy": "1.16.2",
+    "scikit-learn": "1.7.2",
+    "pyyaml": "6.0.2",
+    "threadpoolctl": "3.6.0",
+    "xgboost": "3.0.5",
+    "shap": "0.49.1"
+  },
+  "source_sha256": {
+    "__init__.py": "5c7ab9c3f596a5673ff36dc881eef699dfd1fbd240e489a15e235b70ab950b30",
+    "attribution.py": "be4a6391e8fde84afd3a87426f953443a81653d5d8e7cee61e4c6d5a32ecdced",
+    "biomedical.py": "892e49e57508be3142258018f5ef9235787222bc5bced33f3892fa6e58026cc4",
+    "bootstrap.py": "0c8404a2f0e26bd44b9509b0e41e38d410c9ab7a44690006c3cc4ff150482824",
+    "cli.py": "324c3163b836d0e97ddf196f9ec8b6c72177523ca7a5c8a47dccdc0b416ae2d2",
+    "datasets.py": "a396fc4ec5f33fcb826296e3399f7c9193349655cef0da688e119b3f70e4797e",
+    "io.py": "bd8fe1ba8b2d59a43f687cee1330c4974f7d21581df843f05f15c97bbeff2a73",
+    "metrics.py": "9dd062ca99a12a6718c11c72b18e43f562cf7872f843bd0727d4ed3765ac35a1",
+    "models.py": "541d313bd47d6624de1b850b660d14b77c1a29774c6bfb6d47ac6608fc150b61",
+    "validation.py": "2f919c9c22c270f8186f0800236802830ccb001847b956346eb902b926ef2054"
+  },
+  "bootstrap_rng": "numpy.random.default_rng().integers",
+  "thread_limit": 1,
+  "git_commit": "48cd6af84d6d2bb55e53ae7c049ad93e67782c0a",
+  "git_dirty": false,
+  "config": {
+    "split_seed": 42,
+    "test_fraction": 0.25,
+    "bootstrap_seed": 2026,
+    "refits": 20,
+    "model_seed": 42,
+    "models": {
+      "logistic": {
+        "penalty": "l2",
+        "C": 1.0,
+        "solver": "lbfgs",
+        "max_iter": 2000
+      },
+      "forest": {
+        "n_estimators": 64,
+        "max_depth": 5,
+        "min_samples_leaf": 2,
+        "max_features": "sqrt"
+      },
+      "xgboost": {
+        "n_estimators": 64,
+        "max_depth": 3,
+        "learning_rate": 0.08,
+        "subsample": 1.0,
+        "colsample_bytree": 1.0,
+        "tree_method": "hist"
+      }
+    },
+    "subsample_seed": 808,
+    "subsample_size": 200,
+    "proxy_seed": 303,
+    "proxy_source": "worst radius",
+    "proxy_rho": 0.9,
+    "background": "original",
+    "donors": 16,
+    "donor_seed": 700,
+    "attribution_seed": 901,
+    "permutations": 12,
+    "orders": 8,
+    "methods": [
+      "shapley",
+      "permutation",
+      "sage"
+    ],
+    "k": [
+      3,
+      5,
+      10
+    ],
+    "check_seeds": [
+      902,
+      903,
+      904,
+      905,
+      906
+    ]
+  },
+  "files": [
+    "original_logistic.json",
+    "original_forest.json",
+    "original_xgboost.json",
+    "subsample_logistic.json",
+    "subsample_forest.json",
+    "subsample_xgboost.json",
+    "injected_logistic.json",
+    "injected_forest.json",
+    "injected_xgboost.json"
+  ],
+  "correlation_files": [
+    "original_pairs.json",
+    "subsample_pairs.json",
+    "injected_pairs.json"
+  ],
+  "proxy_correlations": {
+    "training": 0.8994421774137181,
+    "evaluation": 0.9028559713678841
+  },
+  "completed": 9,
+  "refits": 180,
+  "seconds": 64.6358559170003
+}

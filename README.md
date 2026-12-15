@@ -69,6 +69,54 @@ Both loss measures retain negative scores. Cross-method comparisons use
 rank correlation and top-k overlap. See the [definitions and numerical checks](docs/attribution.md)
 for background sampling, output scales and the forest threshold correction.
 
+## Biomedical sensitivity experiment
+
+On the original split, logistic regression averaged **0.996782 AUROC** across
+20 refits but recovered the reference Shapley top five only **once**. Mean
+top-five Jaccard similarity was 0.462103 for logistic regression, 0.816667
+for the forest and 0.560119 for XGBoost. AUROC measures how predictions order
+cases. Correlated measurements can exchange credit while that ordering
+changes little.
+
+The [biomedical protocol](configs/biomedical.yaml) keeps all 143 evaluation
+cases in order. Each condition has its own reference fit per model.
+
+- **Original** uses all 426 training cases and 30 features.
+- **Subsample** selects 200 training cases once by stratified sampling
+  (seed 808) to examine sensitivity to less training data. Mean Shapley
+  top-five overlap rose to 0.850000 for the forest and fell to 0.541071
+  for XGBoost. The direction varied across models.
+- **Injected** adds a competing measurement of `worst radius` to the original
+  30 features. Standardize with the training mean and population SD, then
+  add the column 0.9z + √(1 − 0.9²)ε. Independent standard normal draws use
+  seed 303, training first. The observed Pearson correlations were 0.899442
+  in training and 0.902856 in evaluation. XGBoost's mean Shapley top-five
+  overlap fell to 0.455357, with no exact matches.
+
+Within each condition, models share 20 ordinary bootstrap draws of the
+condition's training size (seed 2026). Pairing holds the sampled cases
+constant across models. The training mean for logistic Shapley and the 16
+donors for tree Shapley and SAGE (seed 700) stay fixed within each condition.
+The reduced sample supplies its own mean and donors. Training correlations
+with |r| ≥ 0.85 are recorded once per unordered pair.
+
+Permutation and SAGE restart at seed 901 for every fit. On the three
+original reference fits, seeds 902–906 vary only the attribution sampling.
+For logistic SAGE the mean Spearman correlation with seed 901 was 0.995,
+yet only one of five controls reproduced its top five. These controls
+measure numerical sensitivity and are excluded from refit summaries.
+Shapley credits model outputs, permutation measures loss after shuffling,
+and SAGE allocates loss reductions across subsets. Their rankings can
+differ even for the same model.
+
+The [archive](results/biomedical/run.json) contains 9 reference fits and
+180 refits. All 17,199 scores in 567 vectors matched the
+[reference results](https://github.com/allen6711/statxai/tree/main/results/biomedical)
+exactly, as did the 30 fixed-fit control vectors. These descriptive results
+condition on one split and one reduced sample. The 2.5th and 97.5th
+percentiles describe the observed refits. They have no established confidence
+coverage and support no causal or clinical interpretation.
+
 ## Reproduce
 
 Use Python 3.12 and uv from the project root. The dependency versions follow
@@ -97,19 +145,25 @@ prediction metrics and a 30-element `methods.shapley.values` vector in
 `names` order. The file also includes the fixed background means, evaluation
 indices, feature summaries, configuration and execution metadata.
 
-### Run all nine combinations
+### Run the paired check and biomedical experiment
 
 The logistic pilot runs without XGBoost. On the tested Apple Silicon Mac,
 XGBoost 3.0.5 cannot find `libomp.dylib` by default. The import tests use
 the OpenMP runtime bundled with the pinned scikit-learn wheel. For the
-paired run, set the same fallback before Python starts.
+paired check and biomedical experiment, set the same fallback before Python starts.
 
 ```sh
 if [ "$(uname -s)" = Darwin ]; then
   export DYLD_FALLBACK_LIBRARY_PATH="$PWD/.venv/lib/python3.12/site-packages/sklearn/.dylibs"
 fi
 uv run python -m statxai.cli methods configs/attribution.yaml scratch/methods
+uv run python -m statxai.cli biomedical configs/biomedical.yaml scratch/biomedical-smoke --refits 2
+uv run python -m statxai.cli biomedical configs/biomedical.yaml scratch/biomedical-full
 ```
 
 In `scratch/methods/run.json`, each entry under `models` contains its own
 records and refit summaries. Each record includes pairwise `rank_agreement`.
+Biomedical runs require a new or empty directory. The runner writes nine
+condition-model files and three training-correlation files, reads them back
+and publishes `run.json` last. Each model file separates fit and prediction
+time from time spent on each attribution method.
