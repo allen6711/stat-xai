@@ -2,6 +2,15 @@
 
 import math
 
+BIOMEDICAL_KEYS = {
+    "subsample_size",
+    "subsample_seed",
+    "proxy_source",
+    "proxy_seed",
+    "proxy_rho",
+    "check_seeds",
+}
+
 
 def _require_keys(settings, keys, name):
     if not isinstance(settings, dict):
@@ -74,7 +83,33 @@ def _validate_model(name, parameters):
         positive_count(parameters[key], key)
 
 
-def validate_config(config, n_features=30, n_train=None):
+def _validate_biomedical(config):
+    if set(config["models"]) != {"logistic", "forest", "xgboost"} or set(config["methods"]) != {
+        "shapley",
+        "permutation",
+        "sage",
+    }:
+        raise ValueError("Biomedical runs require all three models and attribution methods")
+    positive_count(config["subsample_size"], "subsample_size")
+    if config["subsample_size"] < 2:
+        raise ValueError("subsample_size must accommodate both classes")
+    validate_donors(config["donors"], config["subsample_size"])
+    validate_seed(config["proxy_seed"], "proxy_seed")
+    if not isinstance(config["proxy_source"], str) or not config["proxy_source"].strip():
+        raise ValueError("proxy_source must name a feature")
+    rho = config["proxy_rho"]
+    if type(rho) not in (int, float) or not -1 <= rho <= 1:
+        raise ValueError("proxy_rho must be finite and in [-1, 1]")
+    seeds = config["check_seeds"]
+    if not isinstance(seeds, list) or not seeds:
+        raise ValueError("check_seeds must be a nonempty list")
+    for seed in seeds:
+        validate_seed(seed, "check_seeds")
+    if len(set(seeds)) != len(seeds) or config["attribution_seed"] in seeds:
+        raise ValueError("check_seeds must be distinct and exclude attribution_seed")
+
+
+def validate_config(config, n_features=30, n_train=None, *, biomedical=False):
     required = {
         "split_seed",
         "test_fraction",
@@ -108,10 +143,15 @@ def validate_config(config, n_features=30, n_train=None):
         required.update(("attribution_seed", "permutations"))
     if "sage" in methods:
         required.update(("attribution_seed", "orders"))
+    biomedical = biomedical or bool(BIOMEDICAL_KEYS & config.keys())
+    if biomedical:
+        required.update(BIOMEDICAL_KEYS)
     _require_keys(config, required | (config.keys() & optional), "experiment")
 
     validate_bootstrap(config["refits"], config["bootstrap_seed"])
-    for key in ("split_seed", "model_seed"):
+    for key in ("split_seed", "model_seed", "subsample_seed"):
+        if key not in config:
+            continue
         if type(config[key]) is not int or not 0 <= config[key] < 2**32:
             raise ValueError(f"{key} must be an integer between 0 and 2**32 - 1")
     fraction = config["test_fraction"]
@@ -137,3 +177,5 @@ def validate_config(config, n_features=30, n_train=None):
             positive_count(config[key], key)
     if "donors" in config:
         validate_donors(config["donors"], n_train)
+    if biomedical:
+        _validate_biomedical(config)

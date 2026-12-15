@@ -1,8 +1,9 @@
-"""Pilot configuration and reproducible run records."""
+"""Experiment configurations and reproducible run records."""
 
 import hashlib
 import json
 import platform
+import subprocess
 from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
@@ -38,6 +39,21 @@ def execution_metadata(config):
         "bootstrap_rng": "numpy.random.default_rng().integers",
         "thread_limit": 1,
     }
+
+
+def source_revision():
+    def git(*args):
+        return subprocess.check_output(
+            ["git", *args], cwd=Path(__file__).parent, text=True, stderr=subprocess.DEVNULL
+        ).strip()
+
+    try:
+        return {
+            "git_commit": git("rev-parse", "HEAD"),
+            "git_dirty": bool(git("status", "--porcelain")),
+        }
+    except (OSError, subprocess.CalledProcessError):
+        return {"git_commit": None, "git_dirty": None}
 
 
 def save_json(path, result):

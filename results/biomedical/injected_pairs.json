@@ -1,0 +1,177 @@
+[
+  {
+    "left": "mean radius",
+    "right": "mean perimeter",
+    "r": 0.9978747398106709
+  },
+  {
+    "left": "mean radius",
+    "right": "mean area",
+    "r": 0.9886668233899741
+  },
+  {
+    "left": "mean radius",
+    "right": "worst radius",
+    "r": 0.9716471932626749
+  },
+  {
+    "left": "mean radius",
+    "right": "worst perimeter",
+    "r": 0.9672796610092826
+  },
+  {
+    "left": "mean radius",
+    "right": "worst area",
+    "r": 0.9439263447450712
+  },
+  {
+    "left": "mean radius",
+    "right": "artificial proxy of worst radius",
+    "r": 0.8717143360017651
+  },
+  {
+    "left": "mean texture",
+    "right": "worst texture",
+    "r": 0.9135295431719697
+  },
+  {
+    "left": "mean perimeter",
+    "right": "mean area",
+    "r": 0.9876448784564779
+  },
+  {
+    "left": "mean perimeter",
+    "right": "mean concave points",
+    "r": 0.8500068439701156
+  },
+  {
+    "left": "mean perimeter",
+    "right": "worst radius",
+    "r": 0.9713084415063039
+  },
+  {
+    "left": "mean perimeter",
+    "right": "worst perimeter",
+    "r": 0.9722354330714961
+  },
+  {
+    "left": "mean perimeter",
+    "right": "worst area",
+    "r": 0.9437381514026228
+  },
+  {
+    "left": "mean perimeter",
+    "right": "artificial proxy of worst radius",
+    "r": 0.8700108230655507
+  },
+  {
+    "left": "mean area",
+    "right": "worst radius",
+    "r": 0.9648687173040107
+  },
+  {
+    "left": "mean area",
+    "right": "worst perimeter",
+    "r": 0.9610094021622763
+  },
+  {
+    "left": "mean area",
+    "right": "worst area",
+    "r": 0.9585523926290413
+  },
+  {
+    "left": "mean area",
+    "right": "artificial proxy of worst radius",
+    "r": 0.8596008757937639
+  },
+  {
+    "left": "mean compactness",
+    "right": "mean concavity",
+    "r": 0.8928382792635206
+  },
+  {
+    "left": "mean compactness",
+    "right": "worst compactness",
+    "r": 0.8748093231871091
+  },
+  {
+    "left": "mean concavity",
+    "right": "mean concave points",
+    "r": 0.9185197111725503
+  },
+  {
+    "left": "mean concavity",
+    "right": "worst concavity",
+    "r": 0.8943334916193514
+  },
+  {
+    "left": "mean concavity",
+    "right": "worst concave points",
+    "r": 0.8592711407104876
+  },
+  {
+    "left": "mean concave points",
+    "right": "worst perimeter",
+    "r": 0.8583682395671557
+  },
+  {
+    "left": "mean concave points",
+    "right": "worst concave points",
+    "r": 0.9125191982062075
+  },
+  {
+    "left": "radius error",
+    "right": "perimeter error",
+    "r": 0.9694015193256899
+  },
+  {
+    "left": "radius error",
+    "right": "area error",
+    "r": 0.9535066475308115
+  },
+  {
+    "left": "perimeter error",
+    "right": "area error",
+    "r": 0.9382321432492525
+  },
+  {
+    "left": "worst radius",
+    "right": "worst perimeter",
+    "r": 0.9934768753553381
+  },
+  {
+    "left": "worst radius",
+    "right": "worst area",
+    "r": 0.9856736441644722
+  },
+  {
+    "left": "worst radius",
+    "right": "artificial proxy of worst radius",
+    "r": 0.8994421774137172
+  },
+  {
+    "left": "worst perimeter",
+    "right": "worst area",
+    "r": 0.9783335370494625
+  },
+  {
+    "left": "worst perimeter",
+    "right": "artificial proxy of worst radius",
+    "r": 0.891155702544255
+  },
+  {
+    "left": "worst area",
+    "right": "artificial proxy of worst radius",
+    "r": 0.8820523728894357
+  },
+  {
+    "left": "worst compactness",
+    "right": "worst concavity",
+    "r": 0.8960876170566408
+  },
+  {
+    "left": "worst concavity",
+    "right": "worst concave points",
+    "r": 0.8629664046381833
+  }
+]
