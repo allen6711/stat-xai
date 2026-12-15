@@ -25,6 +25,8 @@ def load_config(path):
 
 def execution_metadata(config):
     packages = ["statxai", "numpy", "scipy", "scikit-learn", "pyyaml", "threadpoolctl"]
+    if "sizes" in config:
+        packages.append("pandas")
     if "xgboost" in config["models"]:
         packages.append("xgboost")
     if "shapley" in config["methods"] and config["models"].keys() - {"logistic"}:

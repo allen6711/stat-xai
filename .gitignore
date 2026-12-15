@@ -24,4 +24,5 @@ dist/
 *.swp
 *~
 /scratch/
+.statxai-checkpoints/
 .DS_Store

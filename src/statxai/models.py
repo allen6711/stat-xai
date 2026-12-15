@@ -1,4 +1,4 @@
-"""Binary WDBC models with benign cases in probability column 1."""
+"""Binary estimators with positive outcomes in probability column 1."""
 
 import warnings
 
@@ -41,13 +41,17 @@ def fit_model(name, x_train, y_train, parameters, seed):
     else:
         raise ValueError(f"Unsupported model {name}")
     if model.classes_.tolist() != [0, 1]:
-        raise ValueError("Expected binary labels with benign cases in class 1")
+        raise ValueError("Expected class labels 0 and 1")
     return model
 
 
-def benign_probability(model, x):
+def positive_probability(model, x):
     # Preserve estimator precision for sklearn's dtype-sensitive log_loss.
     return model.predict_proba(x)[:, 1]
+
+
+# Class 1 denotes benign cases in the WDBC experiments.
+benign_probability = positive_probability
 
 
 def raw_coefficients(model):

@@ -1,4 +1,4 @@
-"""Validation for paired WDBC refits and attribution settings."""
+"""Validate experimental designs before any model fits."""
 
 import math
 
@@ -109,6 +109,80 @@ def _validate_biomedical(config):
         raise ValueError("check_seeds must be distinct and exclude attribution_seed")
 
 
+def _validate_ranking(config, n_features):
+    ks = config["k"]
+    if (
+        not isinstance(ks, list)
+        or not ks
+        or any(type(k) is not int or not 1 <= k <= n_features for k in ks)
+        or len(set(ks)) != len(ks)
+    ):
+        raise ValueError(
+            f"k must be a nonempty list of distinct integers from 1 to {n_features}"
+        )
+    if config["background"] != "original":
+        raise ValueError("Expected the fixed original training background")
+
+
+def _finite(value):
+    return type(value) in (float, int) and math.isfinite(value)
+
+
+def validate_simulation(config):
+    required = {
+        "seed",
+        "sizes",
+        "correlations",
+        "interactions",
+        "repetitions",
+        "test_size",
+        "workers",
+        "effects",
+        "intercept",
+        "interaction",
+        "noise",
+        "refits",
+        "model_seed",
+        "models",
+        "methods",
+        "background",
+        "k",
+    }
+    _require_keys(config, required, "simulation")
+    for key in ("seed", "model_seed"):
+        validate_seed(config[key], key)
+    if config["model_seed"] >= 2**32:
+        raise ValueError("model_seed must fit in an unsigned 32-bit integer")
+    for key in ("workers", "repetitions", "noise", "refits", "test_size"):
+        positive_count(config[key], key)
+    if config["test_size"] < 2:
+        raise ValueError("test_size must accommodate two classes")
+    for key, valid in (
+        ("sizes", lambda n: type(n) is int and n >= 2),
+        ("correlations", lambda r: _finite(r) and -1 <= r <= 1),
+        ("interactions", lambda active: type(active) is bool),
+    ):
+        axis = config[key]
+        if (
+            not isinstance(axis, list)
+            or not axis
+            or not all(map(valid, axis))
+            or len(set(axis)) != len(axis)
+        ):
+            raise ValueError(f"{key} must be a nonempty list of distinct valid values")
+    effects = config["effects"]
+    if not isinstance(effects, list) or len(effects) != 3 or not all(map(_finite, effects)):
+        raise ValueError("effects must have three finite coefficients")
+    for key in ("intercept", "interaction"):
+        if not _finite(config[key]):
+            raise ValueError(f"{key} must be finite")
+    _require_keys(config["models"], {"logistic"}, "simulation models")
+    _validate_model("logistic", config["models"]["logistic"])
+    if config["methods"] != ["shapley"]:
+        raise ValueError("Simulation requires Shapley attribution only")
+    _validate_ranking(config, len(effects) + 1 + config["noise"])
+
+
 def validate_config(config, n_features=30, n_train=None, *, biomedical=False):
     required = {
         "split_seed",
@@ -124,6 +198,9 @@ def validate_config(config, n_features=30, n_train=None, *, biomedical=False):
     optional = {"donors", "donor_seed", "attribution_seed", "permutations", "orders"}
     if not isinstance(config, dict):
         raise ValueError("Expected a configuration mapping")
+    if not biomedical and "sizes" in config:
+        validate_simulation(config)
+        return
     models = config.get("models")
     methods = config.get("methods")
     if not isinstance(models, dict) or not models:
@@ -157,18 +234,7 @@ def validate_config(config, n_features=30, n_train=None, *, biomedical=False):
     fraction = config["test_fraction"]
     if not isinstance(fraction, float) or not 0 < fraction < 1:
         raise ValueError("test_fraction must be between 0 and 1, exclusive")
-    ks = config["k"]
-    if (
-        not isinstance(ks, list)
-        or not ks
-        or any(type(k) is not int or not 1 <= k <= n_features for k in ks)
-        or len(set(ks)) != len(ks)
-    ):
-        raise ValueError(
-            f"k must be a nonempty list of distinct integers from 1 to {n_features}"
-        )
-    if config["background"] != "original":
-        raise ValueError("Expected the fixed original training background")
+    _validate_ranking(config, n_features)
     for key in ("donor_seed", "attribution_seed"):
         if key in config:
             validate_seed(config[key], key)
