@@ -54,9 +54,11 @@ One unsigned 64-bit state value from the second seeds the bootstrap.
 Four processes run the full study with one numerical thread each. The smoke
 run is serial. Output order follows the design even when jobs finish out of order.
 
-Use the [commands in the README](../README.md#reproduce) with a fresh output
-directory. To resume an interrupted run, repeat the same command at the same
-revision. The sibling directory `.statxai-checkpoints/<output-name>/<signature>/`
+Start with `make reproduce-simulation OUT=scratch/reproduction` in a fresh
+destination. To [resume an interrupted simulation](reproducibility.md) at
+the same revision, use the CLI with the original configuration and path,
+for example `uv run python -m statxai.cli simulation configs/simulation_full.yaml scratch/reproduction/simulation`.
+The sibling directory `.statxai-checkpoints/<output-name>/<signature>/`
 holds one local JSON file per dataset. The signature includes configuration,
 Python, platform, package versions, source hashes and Git revision. Each
 checkpoint's signature, checksum, fields and task identity are checked.
