@@ -1,0 +1,29 @@
+name: StatXAI validation
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  software:
+    name: Software validation
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ubuntu-24.04, macos-15]
+    uses: ./.github/workflows/check.yml
+    with:
+      platform: ${{ matrix.platform }}
+
+  reference:
+    name: Reference reproduction (portable)
+    uses: ./.github/workflows/check.yml
+    with:
+      platform: macos-15
+      comparison: portable

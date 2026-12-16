@@ -1,5 +1,8 @@
 # StatXAI
 
+[![StatXAI validation](https://github.com/allen6711/stat-xai/actions/workflows/ci.yml/badge.svg)](https://github.com/allen6711/stat-xai/actions/workflows/ci.yml)
+[![Cross-platform scientific sensitivity](https://github.com/allen6711/stat-xai/actions/workflows/cross-platform.yml/badge.svg)](https://github.com/allen6711/stat-xai/actions/workflows/cross-platform.yml)
+
 Does high predictive performance imply stable feature importance? In biomedical
 data, several measurements may carry similar information. A model could rank
 patients consistently while changing which measurements it credits.
@@ -175,28 +178,37 @@ Browse the [pilot](reports/tables/pilot.csv),
 To render a separate copy, run
 `uv run python -m statxai.visualization --output scratch/report-check`.
 
-## Reproduce
+## Reproducibility status
 
-The [validation guide](docs/validation.md) gives the full replay command,
-numerical checks, archive comparisons and recovery procedure.
+[Standard validation](.github/workflows/ci.yml) covers the software suite,
+which passed on Ubuntu and macOS, plus a full macOS replay. The local
+reference Mac matched the archived scientific values exactly. Hosted macOS
+needed the documented roundoff allowances.
 
-Use Python 3.12 and uv from the project root. The dependency versions follow
-the [reference project](https://github.com/allen6711/statxai).
+The [strict Ubuntu diagnostic](.github/workflows/cross-platform.yml) has
+its own badge. In [Stage 9](https://github.com/allen6711/stat-xai/actions/runs/49676407571)
+the experiments completed but strict comparison failed. Four forest fits
+chose different splits with equal Gini scores. Nine attribution rankings
+changed, with no change in the observed top-3, top-5 or top-10 sets.
+
+### Reproduce
+
+Use a full Git checkout, Python 3.12, uv and Make. The locked numerical
+dependencies follow the [reference project](https://github.com/allen6711/statxai).
 
 ```sh
-uv sync --locked
-uv pip check
-uv run ruff check .
-uv run ruff format --check .
-uv run pytest
-uv run python -m statxai.cli pilot configs/pilot.yaml scratch/pilot-five --refits 5
-uv run python -m statxai.cli pilot configs/pilot.yaml scratch/pilot-full
-uv run python -m statxai.cli simulation configs/simulation_smoke.yaml scratch/simulation-smoke
-uv run python -m statxai.cli simulation configs/simulation_full.yaml scratch/simulation-full
-uv run python -m statxai.cli analytical configs/analytical.yaml scratch/analytical-check
+make install
+make check
+make verify-integrity
+make verify-replay OUT=scratch/full-reproduction
 ```
 
-Provide the configuration and a fresh output directory for each run. The
+Choose a new output directory for each replay. Use `make smoke` for a
+shorter integration check. See the [reproduction guide](docs/reproducibility.md)
+for installation, platform evidence and release criteria, and the
+[validation guide](docs/validation.md) for statistical checks.
+
+For direct CLI runs, supply a configuration and fresh destination. The
 writer refuses to replace any existing `run.json`. Invalid settings or a
 convergence failure stop the experiment before it publishes the archive.
 Replicate 0 identifies the original fit in WDBC records. In the simulation,
@@ -212,21 +224,14 @@ indices, feature summaries, configuration and execution metadata.
 
 ### Run the paired check and biomedical experiment
 
-The logistic pilot runs without XGBoost. On the tested Apple Silicon Mac,
-XGBoost 3.0.5 cannot find `libomp.dylib` by default. The import tests use
-the OpenMP runtime bundled with the pinned scikit-learn wheel. For the
-paired check and biomedical experiment, set the same fallback before Python starts.
+The Make targets probe XGBoost and select a working OpenMP runtime
+before launching Python. The logistic pilot runs without XGBoost.
 
 ```sh
-if [ "$(uname -s)" = Darwin ]; then
-  export DYLD_FALLBACK_LIBRARY_PATH="$PWD/.venv/lib/python3.12/site-packages/sklearn/.dylibs"
-fi
-uv run python -m statxai.cli methods configs/attribution.yaml scratch/methods
-uv run python -m statxai.cli biomedical configs/biomedical.yaml scratch/biomedical-smoke --refits 2
-uv run python -m statxai.cli biomedical configs/biomedical.yaml scratch/biomedical-full
+make reproduce-methods reproduce-biomedical OUT=scratch/reproduction
 ```
 
-In `scratch/methods/run.json`, each entry under `models` contains its own
+In `scratch/reproduction/methods/run.json`, each entry under `models` contains its own
 records and refit summaries. Each record includes pairwise `rank_agreement`.
 Biomedical runs require a new or empty directory. The runner writes nine
 condition-model files and three training-correlation files, reads them back

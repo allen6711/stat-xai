@@ -441,11 +441,6 @@ def _save_figure(fig, stem):
         fig.savefig(svg, metadata={"Date": None})
     finally:
         plt.close(fig)
-    with Image.open(png) as image:
-        require(
-            image.format == "PNG" and round(image.info["dpi"][0]) == DPI, f"Invalid {png.name}"
-        )
-        image.verify()
     # AppKit drops glyph scaling when a <use> also carries its own translation.
     vector = re.sub(
         r'(<use xlink:href="#DejaVuSans[^"]+") transform="(translate\([^)]+\))"/>',
@@ -454,11 +449,29 @@ def _save_figure(fig, stem):
     )
     lines = vector.splitlines()
     svg.write_text("".join(line.rstrip() + "\n" for line in lines), encoding="utf-8")
+    verify_figure(stem)
+
+
+def verify_figure(stem):
+    png, svg = stem.with_suffix(".png"), stem.with_suffix(".svg")
+    with Image.open(png) as image:
+        require(
+            image.format == "PNG" and all(round(x) == DPI for x in image.info["dpi"]),
+            f"Invalid {png.name}",
+        )
+        image.verify()
     root = ElementTree.parse(svg).getroot()
     require(
         root.find(".//{*}path") is not None and root.find(".//{*}image") is None,
         f"Invalid vector output {svg.name}",
     )
+    ids = {node.get("id") for node in root.iter() if node.get("id")}
+    for node in root.iter():
+        for key, value in node.attrib.items():
+            if key.rsplit("}", 1)[-1] == "href" and value.startswith("#"):
+                require(value[1:] in ids, f"Missing reference {value} in {svg.name}")
+            for target in re.findall(r"url\(#([^)]+)\)", value):
+                require(target in ids, f"Missing reference {target} in {svg.name}")
 
 
 def _hashes(root, paths):

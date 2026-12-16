@@ -1,21 +1,22 @@
 """Replay the full study outside pytest and compare with the checked-in artifacts."""
 
 import argparse
+import ast
 import hashlib
 import json
 import math
-import os
+import re
 import statistics
 import subprocess
-import sys
-import sysconfig
 from pathlib import Path
 from time import perf_counter
 
+import numpy as np
 import pandas as pd
 
+from .io import source_revision
 from .report_data import COLUMNS, LABELS, require
-from .simulation import run_signature
+from .runtime import environment, experiment, fresh_directory, render
 
 # Compare all remaining JSON fields, including protocol, indices and diagnostic values.
 PROVENANCE = {
@@ -78,7 +79,7 @@ def difference(experiment, record, field, expected, observed):
     )
 
 
-def compare_json(experiment, expected, observed, record="run", field=""):
+def compare_json(experiment, expected, observed, record="run", field="", audit=None):
     """Match structured records by identity, preserving order within feature vectors."""
     if type(expected) is not type(observed):
         yield difference(experiment, record, field, expected, observed)
@@ -100,7 +101,9 @@ def compare_json(experiment, expected, observed, record="run", field=""):
                     observed.get(key, "<missing>"),
                 )
             else:
-                yield from compare_json(experiment, expected[key], observed[key], record, path)
+                yield from compare_json(
+                    experiment, expected[key], observed[key], record, path, audit
+                )
     elif isinstance(expected, list):
         keys = ROW_KEYS.get(field)
         if keys:
@@ -119,17 +122,115 @@ def compare_json(experiment, expected, observed, record="run", field=""):
                 if key not in right:
                     continue
                 label = ", ".join(f"{k}={v}" for k, v in zip(keys, key, strict=True))
-                yield from compare_json(experiment, left[key], right[key], f"{field}[{label}]")
+                yield from compare_json(
+                    experiment, left[key], right[key], f"{field}[{label}]", audit=audit
+                )
         else:
+            if (
+                audit is not None
+                and len(expected) == len(observed)
+                and expected != observed
+                and (field == "values" or field.endswith(".values"))
+            ):
+                check_order(audit, experiment, record, field, expected, observed)
             if len(expected) != len(observed):
                 yield difference(
                     experiment, record, field + ".length", len(expected), len(observed)
                 )
             for i, (x, y) in enumerate(zip(expected, observed, strict=False)):
-                if x != y or type(x) is not type(y):
-                    yield difference(experiment, record, f"{field}[{i}]", x, y)
+                yield from compare_json(experiment, x, y, record, f"{field}[{i}]", audit)
+    elif isinstance(expected, float) and not (
+        math.isfinite(expected) and math.isfinite(observed)
+    ):
+        raise ValueError(f"Nonfinite value in {experiment} {record} {field}")
     elif expected != observed:
         yield difference(experiment, record, field, expected, observed)
+    elif audit is not None:
+        audit["exact_json_fields"] += 1
+
+
+def check_order(audit, experiment, record, field, expected, observed):
+    """Keep score ties and membership changes visible independently of score precision."""
+    if not all(type(x) in (int, float) for x in expected + observed):
+        return
+    left, right = [np.unique(v, return_inverse=True)[1] for v in (expected, observed)]
+    if not np.array_equal(left, right):
+        a, b = [np.argsort(-r, kind="stable") for r in (left, right)]
+        audit["ranking_changes"].append(
+            {
+                "experiment": experiment,
+                "record": record,
+                "field": field,
+                "changed_features": np.flatnonzero(left != right).tolist(),
+                "changed_top_k": [k for k in (3, 5, 10) if set(a[:k]) != set(b[:k])],
+            }
+        )
+
+
+def within_roundoff(item):
+    """Only the continuous fields supported by the hosted replay audit are eligible."""
+    x, y = item["expected"], item["observed"]
+    if type(x) is not float or type(y) is not float:
+        return False
+    if not (math.isfinite(x) and math.isfinite(y)):
+        return False
+    name, record, field = item["experiment"], item["record"], item["field"]
+    delta = abs(x - y)
+    if re.fullmatch(r"biomedical/(original|subsample|injected)_pairs\.json", name):
+        return field == "r" and delta <= 1e-14
+    summaries = {"mean", "sd", "q025", "q975", "reference"}
+    if name in {"fresh-reports/biomedical", "fresh-reports/features"}:
+        if ast.literal_eval(record)[1] != "logistic":
+            return False
+        if name == "fresh-reports/biomedical":
+            return field == "log_loss" and delta <= 1e-14
+        return field in summaries and delta <= 1e-12
+    if not re.fullmatch(r"biomedical/(original|subsample|injected)_logistic\.json", name):
+        return False
+    if record.startswith("features["):
+        return field in summaries and delta <= 1e-12
+    if record == "run":
+        return (
+            field in {f"summary.log_loss.{k}" for k in ("mean", "sd", "q025", "q975")}
+            and delta <= 1e-14
+        )
+    if record.startswith("fixed_fit["):
+        return (
+            field == "efficiency_error" or re.fullmatch(r"values\[\d+\]", field) is not None
+        ) and delta <= 1e-12
+    if not record.startswith("records["):
+        return False
+    if field == "intercept" or re.fullmatch(r"coefficients\[\d+\]", field):
+        return delta <= 5e-12 * max(1, abs(x))
+    if field in {"log_loss", "methods.sage.empty_risk", "methods.sage.full_risk"}:
+        return delta <= 1e-14
+    if field in {
+        "methods.shapley.baseline",
+        "methods.shapley.max_additivity_error",
+        "methods.sage.efficiency_error",
+    }:
+        return delta <= 1e-12
+    return (
+        re.fullmatch(r"methods\.(shapley|sage|permutation)\.values\[\d+\]", field) is not None
+        and delta <= 1e-12
+    )
+
+
+def classify(errors, mode):
+    rejected, tolerated = [], []
+    for error in errors:
+        if mode == "portable" and within_roundoff(error):
+            tolerated.append(error)
+        else:
+            rejected.append(error)
+    return {
+        "comparison": mode,
+        "max_absolute": max((item["absolute"] or 0 for item in errors), default=0),
+        "max_relative": max((item["relative"] or 0 for item in errors), default=0),
+        "tolerance_matches": len(tolerated),
+        "tolerated": tolerated,
+        "differences": rejected,
+    }
 
 
 def csv(path):
@@ -139,8 +240,12 @@ def csv(path):
 def compare_frame(name, left, right, keys, metrics, errors):
     for frame in (left, right):
         require(frame.columns.tolist() == left.columns.tolist(), f"Schema mismatch in {name}")
+        require(frame.dtypes.equals(left.dtypes), f"Column types changed in {name}")
         require(not frame.duplicated(keys).any(), f"Duplicate rows in {name}")
         require(not frame.isna().any().any(), f"Missing values in {name}")
+        require(
+            np.isfinite(frame.select_dtypes("number")).all().all(), f"Nonfinite value in {name}"
+        )
     a, b = (frame.set_index(keys)[metrics] for frame in (left, right))
     if not a.index.equals(b.index):
         errors.append(difference(name, "table", "row keys", a.index.tolist(), b.index.tolist()))
@@ -175,6 +280,8 @@ def check_aggregation(folder, errors):
 
 
 def compare_simulation(reference, fresh, errors):
+    from .simulation import run_signature
+
     for folder in (reference, fresh):
         manifest = read(folder / "run.json")
         require(
@@ -214,6 +321,9 @@ def verify_manifest(folder, inputs):
         if field == "source" and folder == Path("reports"):
             continue  # Checked against the historical Git revision separately.
         for name, digest in hashes.items():
+            require(
+                (root / name).resolve().is_relative_to(root.resolve()), "Invalid manifest path"
+            )
             require(sha(root / name) == digest, f"Checksum mismatch for {root / name}")
     return manifest
 
@@ -221,6 +331,7 @@ def verify_manifest(folder, inputs):
 def compare_reports(folder, inputs, errors, *, new_timings):
     reference = Path("reports")
     manifest = verify_manifest(folder, inputs)
+    check_revision(manifest, folder)
     original = read(reference / "manifest.json")
     require(manifest.keys() == original.keys(), "Report manifest schema changed")
     for key in ("backend", "png_dpi"):
@@ -253,6 +364,14 @@ def compare_reports(folder, inputs, errors, *, new_timings):
     }
 
 
+def check_revision(manifest, folder):
+    expected = source_revision()
+    for field, value in expected.items():
+        require(
+            field in manifest and manifest[field] == value, f"Unexpected {field} in {folder}"
+        )
+
+
 def historical_sources(archive):
     meta = read(archive)
     revision = meta.get("git_commit")
@@ -269,10 +388,11 @@ def historical_sources(archive):
     return {"revision": revision, "verified": len(meta["source_sha256"])}
 
 
-def compare(output):
+def compare(output, mode="strict"):
     historical = Path("results")
     fresh = output / "results"
     errors = []
+    audit = {"exact_json_fields": 0, "ranking_changes": []}
     report = verify_manifest(Path("reports"), historical)
     biomedical = read(historical / "biomedical/run.json")
     provenance = {"reports": historical_sources(Path("reports/manifest.json"))}
@@ -282,6 +402,7 @@ def compare(output):
             continue
         left, right = read(historical / name), read(fresh / name)
         if name.endswith("/run.json"):
+            check_revision(right, name)
             provenance[name] = historical_sources(historical / name)
             runtimes[name] = right["seconds"]
         elif isinstance(left, dict):
@@ -296,9 +417,11 @@ def compare(output):
                     f"Fresh source mismatch for {file}",
                 )
         field = "pairs" if name.endswith("_pairs.json") else ""
-        errors.extend(compare_json(name, left, right, field=field))
+        errors.extend(compare_json(name, left, right, field=field, audit=audit))
+    json_errors = len(errors)
     checks = {
         "provenance": provenance,
+        "replay_revision": source_revision(),
         "experiment_seconds": runtimes,
         "simulation_values": compare_simulation(
             historical / "simulation", fresh / "simulation", errors
@@ -313,61 +436,55 @@ def compare(output):
         "fresh_reports": compare_reports(
             output / "fresh-reports", fresh, errors, new_timings=True
         ),
-        "differences": errors,
     }
+    # Count non-key CSV cells separately from JSON leaves (which include identifiers).
+    csv_total = checks["simulation_values"] + sum(
+        checks[k]["scientific_values"] for k in ("archive_reports", "fresh_reports")
+    )
+    csv_errors = sum(
+        item["experiment"].startswith(
+            ("datasets", "settings", "archive-reports/", "fresh-reports/")
+        )
+        and item["field"] != "row keys"
+        for item in errors[json_errors:]
+    )
+    checks.update(audit, exact_csv_fields=csv_total - csv_errors, **classify(errors, mode))
     return checks
 
 
 def replay(output):
-    for protected in ("results", "reports"):
-        require(
-            not output.resolve().is_relative_to(Path(protected).resolve()),
-            "Use a fresh scratch directory",
-        )
-    output.mkdir(parents=True, exist_ok=False)
-    env = os.environ.copy()
-    env.setdefault("MPLCONFIGDIR", str(Path.cwd() / ".cache/matplotlib"))
-    env.setdefault("XDG_CACHE_HOME", str(Path.cwd() / ".cache"))
-    if sys.platform == "darwin":
-        libs = Path(sysconfig.get_path("platlib")) / "sklearn/.dylibs"
-        if (libs / "libomp.dylib").exists():
-            env.setdefault("DYLD_FALLBACK_LIBRARY_PATH", str(libs))
+    fresh_directory(output)
+    env = environment()
     fresh = output / "results"
     for name in ("pilot", "biomedical", "simulation", "analytical"):
-        config = "simulation_full" if name == "simulation" else name
-        subprocess.run(
-            [sys.executable, "-m", "statxai.cli", name, f"configs/{config}.yaml", fresh / name],
-            check=True,
-            env=env,
-        )
-    for inputs, dest in [("results", "archive-reports"), (fresh, "fresh-reports")]:
-        subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "statxai.visualization",
-                "--results",
-                inputs,
-                "--output",
-                output / dest,
-            ],
-            env=env,
-            check=True,
-        )
+        experiment(name, fresh / name, env)
+    render("results", output / "archive-reports", env)
+    render(fresh, output / "fresh-reports", env)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="New scratch directory for the full replay")
-    output = parser.parse_args().output
+    parser.add_argument("--comparison", choices=("strict", "portable"), default="strict")
+    args = parser.parse_args()
+    output = args.output
     start = perf_counter()
     replay(output)
-    checks = compare(output)
+    checks = compare(output, args.comparison)
     checks["elapsed_seconds"] = perf_counter() - start
     summary = json.dumps(checks, indent=2, allow_nan=False)
     (output / "comparison.json").write_text(summary + "\n", encoding="utf-8")
-    print(summary)
-    if checks["differences"]:
+    print(
+        json.dumps(
+            {k: v for k, v in checks.items() if k not in ("differences", "tolerated")}, indent=2
+        )
+    )
+    if checks["differences"] or checks["ranking_changes"]:
+        print(
+            f"{len(checks['differences'])} rejected differences and "
+            f"{len(checks['ranking_changes'])} ranking changes in {output / 'comparison.json'}"
+        )
+        print(json.dumps(checks["differences"][:3], indent=2))
         raise SystemExit("Scientific regression differences detected")
 
 
