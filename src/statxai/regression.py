@@ -139,6 +139,10 @@ def compare_json(experiment, expected, observed, record="run", field="", audit=N
                 )
             for i, (x, y) in enumerate(zip(expected, observed, strict=False)):
                 yield from compare_json(experiment, x, y, record, f"{field}[{i}]", audit)
+    elif isinstance(expected, float) and not (
+        math.isfinite(expected) and math.isfinite(observed)
+    ):
+        raise ValueError(f"Nonfinite value in {experiment} {record} {field}")
     elif expected != observed:
         yield difference(experiment, record, field, expected, observed)
     elif audit is not None:
@@ -166,7 +170,9 @@ def check_order(audit, experiment, record, field, expected, observed):
 def within_roundoff(item):
     """Only the continuous fields supported by the hosted replay audit are eligible."""
     x, y = item["expected"], item["observed"]
-    if type(x) is not float or type(y) is not float or not math.isfinite(y):
+    if type(x) is not float or type(y) is not float:
+        return False
+    if not (math.isfinite(x) and math.isfinite(y)):
         return False
     name, record, field = item["experiment"], item["record"], item["field"]
     delta = abs(x - y)
@@ -237,6 +243,9 @@ def compare_frame(name, left, right, keys, metrics, errors):
         require(frame.dtypes.equals(left.dtypes), f"Column types changed in {name}")
         require(not frame.duplicated(keys).any(), f"Duplicate rows in {name}")
         require(not frame.isna().any().any(), f"Missing values in {name}")
+        require(
+            np.isfinite(frame.select_dtypes("number")).all().all(), f"Nonfinite value in {name}"
+        )
     a, b = (frame.set_index(keys)[metrics] for frame in (left, right))
     if not a.index.equals(b.index):
         errors.append(difference(name, "table", "row keys", a.index.tolist(), b.index.tolist()))
@@ -472,7 +481,8 @@ def main():
     )
     if checks["differences"] or checks["ranking_changes"]:
         print(
-            f"{len(checks['differences'])} differences recorded in {output / 'comparison.json'}"
+            f"{len(checks['differences'])} rejected differences and "
+            f"{len(checks['ranking_changes'])} ranking changes in {output / 'comparison.json'}"
         )
         print(json.dumps(checks["differences"][:3], indent=2))
         raise SystemExit("Scientific regression differences detected")

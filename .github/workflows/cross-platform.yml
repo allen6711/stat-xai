@@ -1,0 +1,19 @@
+name: Cross-platform scientific sensitivity
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnostic:
+    name: Cross-platform comparison (strict)
+    uses: ./.github/workflows/check.yml
+    with:
+      platform: ubuntu-24.04
+      comparison: strict

@@ -91,15 +91,36 @@ both help commands, all three methods models and headless reporting from
 outside the checkout. Results matched the checkout and all 23 report
 files matched byte for byte.
 
-## Validation evidence
+## Validation and release criteria
 
-The [workflow](../.github/workflows/ci.yml) runs on pull requests to
-`main`, pushes to `main` and manual dispatch. Each platform runs separate
-validation and strict replay jobs. Open a [workflow run](https://github.com/allen6711/stat-xai/actions/workflows/ci.yml)
-and select its platform and task artifact. Logs, environment, test XML and
-available replay comparisons are retained for 14 days, including failures.
-The checkout records the tested Git revision, which can be a PR merge
-commit, and its dirty state.
+Release validation requires a strict local reference replay and all three
+jobs in the [standard workflow](../.github/workflows/ci.yml). The separate
+[Ubuntu diagnostic](../.github/workflows/cross-platform.yml) measures
+cross-platform sensitivity. GitHub branch rules are managed separately.
+
+| Objective | Required evidence |
+| --- | --- |
+| Software portability | Both Ubuntu 24.04 x86_64 and macOS 15 arm64 must install locked dependencies, pass compatibility checks, Ruff and both pytest modes, build the package and complete smoke experiments with headless reporting. |
+| Reference reproduction | Run strict replay locally on the reference Mac (tested on macOS 15.0 arm64). Standard CI requires a full hosted macOS replay with the explicit portable policy below. Any rejected difference or changed ranking fails the replay. |
+| Cross-platform sensitivity | A separate Ubuntu job repeats the full study in strict mode. A mismatch fails that job and requires investigation. Standard validation can pass while this diagnostic fails. |
+
+Both workflows run on pull requests to `main`, pushes to `main` and manual
+dispatch. The [shared job](../.github/workflows/check.yml) checks archive
+integrity and Git history on every runner. Each replay starts from a new
+directory and rejects cached simulation tasks. Bash propagates failures
+through `tee`. Preservation checks and artifact upload run even after failure.
+The archived files remain the common comparison baseline. Replacing them
+with runner output would obscure changes in the fitted models.
+
+Open [standard validation](https://github.com/allen6711/stat-xai/actions/workflows/ci.yml)
+or [cross-platform sensitivity](https://github.com/allen6711/stat-xai/actions/workflows/cross-platform.yml),
+select a run and download its artifact within 14 days. The software
+artifacts contain test XML. The `portable-macos-15` and `strict-ubuntu-24.04`
+artifacts include `replay/comparison.json` after comparison. Check
+`evidence/environment.log` for the tested revision (often the PR test merge),
+platform, Python and packages. The comparison records the checkout's dirty
+state. The Ubuntu artifact also includes `evidence/forest.json` for the
+flagged fits. If execution stops before comparison, inspect the step logs.
 
 Integrity checks cover 18 inputs, 23 outputs, the simulation's CSV hashes,
 table values and schemas, 300 DPI PNGs, vector SVGs and internal references.
@@ -119,16 +140,24 @@ writes `comparison.json` with expected and observed values, absolute differences
 differences when defined. Strict comparison is the default. Any change in feature order,
 ties or top-k membership fails either mode, even within score tolerances.
 
-After measuring both strict runs, the hosted Mac job uses the explicit
-portable mode. Linux remains strict because its forest differences change
-rankings. To opt in locally, run
+To repeat the Ubuntu check in a full checkout, run
+`make verify-replay OUT=scratch/strict-replay`. Make sets the thread limits
+above and invokes the same strict comparator as
+`uv run python -m statxai.regression scratch/strict-replay`. Use a fresh
+path for each invocation. A nonzero exit after comparison leaves the
+discrepancy records available for inspection.
+
+The hosted Mac uses portable mode based on the initial strict runs.
+To opt in locally, run
 `make verify-replay OUT=scratch/portable COMPARISON=portable` or
 `uv run python -m statxai.regression scratch/portable --comparison portable`.
 Each mode counts exact JSON leaves (including identifiers) and non-key
 scientific CSV cells separately. The report lists tolerated values,
 unresolved discrepancies, ranking changes and maximum errors.
 
-Portable allowances are confined to the observed biomedical fields.
+Portable allowances require finite values on both sides and are confined
+to these biomedical fields. A tolerated score change still fails the run
+if it creates or breaks a tie, even when the top-k sets are unchanged.
 
 | Field | Absolute limit |
 | --- | ---: |
@@ -151,8 +180,49 @@ seeds, sampling, rank statistics, frequencies, grids and counts.
 Use `uv run python scripts/diagnose_forest.py path/to/comparison.json` on
 each platform to inspect affected forests. It refits the flagged archived
 draws and emits input hashes, predictions, seeds, split features, thresholds
-and node weights. Failed CI replays with a comparison file save these
-diagnostics without changing the strict exit status.
+and node weights. Use the same Ubuntu comparison file on both machines
+to select the same fits. Diagnostics preserve the replay's exit status.
+
+### Stage 9 comparison and forest diagnostics
+
+The [second hosted run](https://github.com/allen6711/stat-xai/actions/runs/49676407571)
+tested the PR merge for `9a0ebc6`. Both software jobs passed 287 tests
+in each mode. The two hosted runs described here preceded the workflow
+split. They used CPython 3.12.4 and uv 0.11.32.
+
+| Replay at this revision | Exact | Within tolerance | Rejected | Changed rankings |
+| --- | ---: | ---: | ---: | ---: |
+| Local macOS 15.0 arm64, strict | 219,378 | 0 | 0 | 0 |
+| Hosted macOS 15.8.3 arm64, portable | 213,655 | 5,723 | 0 | 0 |
+| Ubuntu 24.04 x86_64, strict | 188,810 | 0 | 30,568 | 9 |
+
+Counts cover 161,856 JSON leaves including identifiers and 57,522
+scientific CSV cells. They mix scores, protocol fields and derived
+summaries, so the fraction matching has no overall statistical meaning.
+All 5,723 tolerated Mac differences matched the first strict run field
+for field. Ubuntu completed all experiments with zero cached tasks.
+The number of differences varied between runners. The nine changed
+rankings and all 2,094 unchanged top-k sets persisted.
+
+For the four affected forests, the hashes of float32 predictors and
+labels matched across diagnostic refits, as did all 256 tree seeds.
+One of the 64 trees per fit chose a different split. The table shows
+the first differing node using zero-based indices. For each candidate,
+sum 2ab/(a+b) over both children, with a and b the bootstrap-weighted
+class counts. Exact fractions show the same weighted Gini sum for the
+two partitions at each node.
+
+| Condition / fit | Tree / node | Local Mac | Ubuntu | Both sums |
+| --- | --- | --- | --- | ---: |
+| Original / reference 0 | 53 / 8 | mean area | worst texture | 692/105 |
+| Original / refit 6 | 54 / 5 | mean concave points | worst perimeter | 944/175 |
+| Injected / refit 11 | 16 / 2 | radius error | worst fractal dimension | 2884/867 |
+| Injected / refit 18 | 8 / 5 | smoothness error | worst radius | 373/38 |
+
+The reason for the different choices between tied candidates remains
+unresolved. This observation arose during validation, outside the primary
+study design. It applies to these data, fits and environments. The pilot's
+high AUROC and 7/100 exact top-five recoveries persisted on Ubuntu.
 
 ### Stage 9 observations
 

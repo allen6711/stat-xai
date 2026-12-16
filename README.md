@@ -1,6 +1,7 @@
 # StatXAI
 
 [![StatXAI validation](https://github.com/allen6711/stat-xai/actions/workflows/ci.yml/badge.svg)](https://github.com/allen6711/stat-xai/actions/workflows/ci.yml)
+[![Cross-platform scientific sensitivity](https://github.com/allen6711/stat-xai/actions/workflows/cross-platform.yml/badge.svg)](https://github.com/allen6711/stat-xai/actions/workflows/cross-platform.yml)
 
 Does high predictive performance imply stable feature importance? In biomedical
 data, several measurements may carry similar information. A model could rank
@@ -177,7 +178,20 @@ Browse the [pilot](reports/tables/pilot.csv),
 To render a separate copy, run
 `uv run python -m statxai.visualization --output scratch/report-check`.
 
-## Reproduce
+## Reproducibility status
+
+[Standard validation](.github/workflows/ci.yml) covers the software suite,
+which passed on Ubuntu and macOS, plus a full macOS replay. The local
+reference Mac matched the archived scientific values exactly. Hosted macOS
+needed the documented roundoff allowances.
+
+The [strict Ubuntu diagnostic](.github/workflows/cross-platform.yml) has
+its own badge. In [Stage 9](https://github.com/allen6711/stat-xai/actions/runs/49676407571)
+the experiments completed but strict comparison failed. Four forest fits
+chose different splits with equal Gini scores. Nine attribution rankings
+changed, with no change in the observed top-3, top-5 or top-10 sets.
+
+### Reproduce
 
 Use a full Git checkout, Python 3.12, uv and Make. The locked numerical
 dependencies follow the [reference project](https://github.com/allen6711/statxai).
@@ -191,9 +205,8 @@ make verify-replay OUT=scratch/full-reproduction
 
 Choose a new output directory for each replay. Use `make smoke` for a
 shorter integration check. See the [reproduction guide](docs/reproducibility.md)
-for installation, individual targets and platform differences, the
-[validation guide](docs/validation.md) for statistical checks and the
-[CI workflow](.github/workflows/ci.yml) for hosted runs.
+for installation, platform evidence and release criteria, and the
+[validation guide](docs/validation.md) for statistical checks.
 
 For direct CLI runs, supply a configuration and fresh destination. The
 writer refuses to replace any existing `run.json`. Invalid settings or a

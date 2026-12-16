@@ -1,10 +1,13 @@
 """Small mutations exercise the replay comparator without rerunning the study."""
 
+import json
+import sys
 from copy import deepcopy
 
 import pandas as pd
 import pytest
 
+from statxai import regression
 from statxai.regression import classify, compare_frame, compare_json, difference, replay
 
 
@@ -88,6 +91,7 @@ def test_portable_roundoff_is_scoped_to_continuous_quantities():
         difference(name, record, "methods.shapley.exact_5", 1, 0),
         difference(name, record, "coefficients[14]", -46.0, -46.01),
         difference(name, record, "train_indices[0]", 12, 13),
+        difference(name, "run", "donor_indices[0]", 12, 13),
         difference(name, "run", "config.model_seed", 42, 43),
         difference("biomedical/injected_forest.json", record, field, 0.0, 1e-16),
         difference("datasets", "(1, 0)", "proxy", 0.0, 1e-16),
@@ -100,7 +104,22 @@ def test_portable_roundoff_is_scoped_to_continuous_quantities():
     assert report["tolerance_matches"] == len(allowed)
 
 
-def test_near_tie_crossing_is_reported_even_within_score_tolerance():
+def test_nonfinite_values_cannot_match_or_set_a_roundoff_limit():
+    name = "biomedical/original_logistic.json"
+    for x, y in [(float("inf"), 1.0), (1.0, float("-inf")), (float("nan"), 1.0)]:
+        item = difference(name, "records[replicate=0]", "intercept", x, y)
+        assert not regression.within_roundoff(item)
+    with pytest.raises(ValueError, match="Nonfinite"):
+        list(compare_json(name, float("inf"), float("inf")))
+    frame = pd.DataFrame({"setting": [1], "auroc": [float("inf")]})
+    with pytest.raises(ValueError, match="Nonfinite"):
+        compare_frame("datasets", frame, frame, ["setting"], ["auroc"], [])
+
+
+@pytest.mark.parametrize(("index", "changed_sets"), [(-1, [5]), (-2, [])])
+def test_portable_cli_rejects_tie_changes_within_score_tolerance(
+    index, changed_sets, tmp_path, monkeypatch
+):
     audit = {"exact_json_fields": 0, "ranking_changes": []}
     sample = {
         "records": [
@@ -108,10 +127,19 @@ def test_near_tie_crossing_is_reported_even_within_score_tolerance():
         ]
     }
     changed = deepcopy(sample)
-    changed["records"][0]["methods"]["sage"]["values"][-1] += 1e-13
+    changed["records"][0]["methods"]["sage"]["values"][index] += 1e-13
     errors = list(
         compare_json("biomedical/original_logistic.json", sample, changed, audit=audit)
     )
-    assert classify(errors, "portable")["tolerance_matches"] == 1
-    assert audit["exact_json_fields"] == 6
-    assert audit["ranking_changes"][0]["changed_top_k"] == [5]
+    monkeypatch.setattr(sys, "argv", ["regression", str(tmp_path), "--comparison", "portable"])
+    monkeypatch.setattr(regression, "replay", lambda output: None)
+    monkeypatch.setattr(
+        regression, "compare", lambda output, mode: audit | classify(errors, mode)
+    )
+    with pytest.raises(SystemExit, match="Scientific regression differences"):
+        regression.main()
+    report = json.loads((tmp_path / "comparison.json").read_text())
+    assert report["tolerated"] == errors and not report["differences"]
+    assert report["tolerance_matches"] == 1
+    assert report["exact_json_fields"] == 6
+    assert report["ranking_changes"][0]["changed_top_k"] == changed_sets
