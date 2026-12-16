@@ -7,12 +7,18 @@ Does high predictive performance imply stable feature importance? In biomedical
 data, several measurements may carry similar information. A model could rank
 patients consistently while changing which measurements it credits.
 
+**[Read the technical report](reports/technical_report.md)** ·
+[Statistical estimands](docs/statistical_estimands.md) ·
+[Limitations](docs/limitations.md)
+
 ## Logistic regression pilot
 
 Across 100 bootstrap refits, AUROC ranged from 0.993711 to 0.998742, yet only
 **7 refits recovered the original top five features**. Refits 9 and 19 both
 had AUROC 0.996226. Refit 9 retained all five features and refit 19 retained
 only `radius error`. The 100 refits produced 69 distinct top-five sets.
+
+![Pilot refits with equal AUROC but different feature rankings and top-five overlap](reports/figures/discrimination.png)
 
 | Measure | Original fit | Refit mean | Refit SD |
 | --- | ---: | ---: | ---: |
@@ -98,8 +104,10 @@ cases in order. Each condition has its own reference fit per model.
 
 Within each condition, models share 20 ordinary bootstrap draws of the
 condition's training size (seed 2026). Pairing holds the sampled cases
-constant across models. The training mean for logistic Shapley and the 16
-donors for tree Shapley and SAGE (seed 700) stay fixed within each condition.
+constant across models. The original logistic draws overlap the first 20
+pilot refits and are analyzed separately. The training mean for logistic
+Shapley and the 16 donors for tree Shapley and SAGE (seed 700) stay fixed
+within each condition.
 The reduced sample supplies its own mean and donors. Training correlations
 with |r| ≥ 0.85 are recorded once per unordered pair.
 
@@ -126,7 +134,10 @@ With 200 training observations and no interaction, raising the correlation
 between a signal and its proxy from 0 to 0.9 **more than doubled the proxy's
 mean attribution**, from 0.128639 to 0.263106 log-odds. Mean bootstrap AUROC
 changed from 0.814469 to 0.814086. The proxy shares information with the
-signal without appearing in the outcome equation.
+signal without appearing in the outcome equation. The increase was not
+monotone. At correlation 0.3 the mean first fell to 0.109793.
+
+![Reference proxy attribution by correlation, interaction and training size](reports/figures/proxy.png)
 
 The [full design](configs/simulation_full.yaml) crosses three training sizes,
 four correlations and two interaction conditions. Each of the 24 settings
@@ -154,18 +165,19 @@ settings used 200,000 independent pairs each. The difference between games
 arises with the function held fixed, without any retraining.
 See the [derivation](docs/analytical.md) and [verified archive](results/analytical/run.json).
 
+![Conditional magnitude for the unused feature rises with absolute correlation while interventional credit stays zero](reports/figures/analytical.png)
+
 ## Results and figures
 
 The [reporting guide](docs/results.md) explains how the archived experiments
-produce seven tables and eight figures without retraining. Three views
-address the main research questions.
+produce seven tables and eight figures without retraining.
 
-- [Discrimination and ranking stability](reports/figures/discrimination.png)
-  compares refits with the same AUROC and different top-five sets.
-- [Correlated proxy attribution](reports/figures/proxy.png) shows how proxy
-  importance varies with dependence, training size and interaction.
-- [Conditional and interventional Shapley](reports/figures/analytical.png)
-  compares the two games for a fixed prediction function.
+| Study | Figures |
+| --- | --- |
+| WDBC pilot | [Discrimination and rankings](reports/figures/discrimination.png) · [Importance distributions](reports/figures/importance.png) · [Selection frequencies](reports/figures/frequency.png) |
+| Model and method comparisons | [Rank correlations](reports/figures/rank_matrix.png) · [Attribution runtimes](reports/figures/runtime.png) |
+| Simulation | [Proxy attribution](reports/figures/proxy.png) · [Training size](reports/figures/sample_size.png) |
+| Analytical benchmark | [Two Shapley games](reports/figures/analytical.png) |
 
 Browse the [pilot](reports/tables/pilot.csv),
 [biomedical summaries](reports/tables/biomedical.csv),
@@ -186,8 +198,9 @@ reference Mac matched the archived scientific values exactly. Hosted macOS
 needed the documented roundoff allowances.
 
 The [strict Ubuntu diagnostic](.github/workflows/cross-platform.yml) has
-its own badge. In [Stage 9](https://github.com/allen6711/stat-xai/actions/runs/49676407571)
-the experiments completed but strict comparison failed. Four forest fits
+its own badge. In Stage 9.1 [standard validation passed](https://github.com/allen6711/stat-xai/actions/runs/49681125702).
+The [Ubuntu replay](https://github.com/allen6711/stat-xai/actions/runs/49681125826)
+completed the experiments but failed strict comparison. Four forest fits
 chose different splits with equal Gini scores. Nine attribution rankings
 changed, with no change in the observed top-3, top-5 or top-10 sets.
 
@@ -237,3 +250,13 @@ Biomedical runs require a new or empty directory. The runner writes nine
 condition-model files and three training-correlation files, reads them back
 and publishes `run.json` last. Each model file separates fit and prediction
 time from time spent on each attribution method.
+
+## Scope and provenance
+
+The [study limitations](docs/limitations.md) include one biomedical split,
+fixed evaluation cases and donors, and a narrow simulation family. These
+results do not establish population confidence coverage or clinical utility.
+The [report references](reports/technical_report.md#12-references) identify
+the dataset and primary literature. The [reference repository](https://github.com/allen6711/statxai)
+informed the experimental protocols. OpenAI Codex assisted with development,
+execution, verification and writing. See the [proposed release notes](CHANGELOG.md).

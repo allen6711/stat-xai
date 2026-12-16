@@ -65,7 +65,7 @@ and the 16-dataset simulation smoke configuration also completed separately.
 For all three models the paired check reproduced the original-condition
 reference and first three refits, including scores and agreement metrics.
 
-The comparator requires exact scientific equality, including row keys,
+The default strict comparator requires exact scientific equality, including row keys,
 order, configuration, fixed backgrounds, sampled IDs, coefficients,
 prediction and ranking metrics, diagnostics, feature summaries, selection
 frequencies, correlation pairs and method comparisons. CSVs use round-trip
@@ -222,7 +222,7 @@ The before and after SHA-256 inventories matched for all 50 files
 run the following before and after validation and compare the outputs.
 
 ```sh
-git ls-files results reports configs pyproject.toml uv.lock | grep -v gitkeep | xargs shasum -a 256
+git ls-files results reports/figures reports/tables reports/manifest.json configs pyproject.toml uv.lock | grep -v gitkeep | xargs shasum -a 256
 ```
 
 The [historical reporting manifest](../reports/manifest.json) verified
