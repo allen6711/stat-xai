@@ -5,7 +5,7 @@
 - Bootstrap refitting and reference-relative ranking metrics for global feature attribution.
 - Logistic regression, random forest and XGBoost with interventional Shapley, permutation importance and marginal SAGE on the WDBC data. The paired study includes a reduced sample, an injected proxy and fixed-fit attribution controls.
 - A 24-setting Gaussian simulation of training size, dependence and an omitted interaction, plus a two-feature analytical benchmark for conditional and interventional games.
-- [Technical report](reports/technical_report.md), [evidence audit](reports/cv_evidence_audit.md), [seven statistical tables and eight figure pairs](docs/results.md).
+- [Technical report](reports/technical_report.md), [seven statistical tables and eight figure pairs](docs/results.md).
 - Locked installation, Make targets, historical checksum and source verification, fresh scientific replay, hosted software checks and a separate strict Ubuntu diagnostic.
 
 ### Known limitations

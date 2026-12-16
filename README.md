@@ -9,8 +9,7 @@ patients consistently while changing which measurements it credits.
 
 **[Read the technical report](reports/technical_report.md)** ·
 [Statistical estimands](docs/statistical_estimands.md) ·
-[Limitations](docs/limitations.md) ·
-[Evidence and contributions](reports/cv_evidence_audit.md)
+[Limitations](docs/limitations.md)
 
 ## Logistic regression pilot
 
@@ -260,5 +259,4 @@ results do not establish population confidence coverage or clinical utility.
 The [report references](reports/technical_report.md#12-references) identify
 the dataset and primary literature. The [reference repository](https://github.com/allen6711/statxai)
 informed the experimental protocols. OpenAI Codex assisted with development,
-execution, verification and writing. See the [evidence audit](reports/cv_evidence_audit.md)
-and [proposed release notes](CHANGELOG.md).
+execution, verification and writing. See the [proposed release notes](CHANGELOG.md).

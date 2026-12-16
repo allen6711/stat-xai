@@ -322,7 +322,7 @@ The native cause of the different choices remains unresolved. This observation a
 
 ### 11.2 Provenance and assistance
 
-The [reference repository](https://github.com/allen6711/statxai) informed the protocols, implementation and report organization. Numerical results and timing summaries here come from the current repository's archives and validation runs. OpenAI Codex assisted with implementation, execution, literature checks, numerical review and writing. Automated checks establish neither individual authorship nor independent scientific review. The [evidence audit](cv_evidence_audit.md) maps claims to records and qualifications.
+The [reference repository](https://github.com/allen6711/statxai) informed the protocols, implementation and report organization. Numerical results and timing summaries here come from the current repository's archives and validation runs. OpenAI Codex assisted with implementation, execution, literature checks, numerical review and writing. Automated checks establish neither individual authorship nor independent scientific review.
 
 ## 12. References
 
