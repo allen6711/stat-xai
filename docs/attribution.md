@@ -72,5 +72,7 @@ across methods because the scores measure different quantities.
 
 The definitions follow [Lundberg and Lee](https://proceedings.neurips.cc/paper/2017/hash/8a20a8621978632d76c43dfd28b67767-Abstract.html)
 and [Covert et al., Appendix D.2](https://arxiv.org/pdf/2004.00668).
-The [StatXAI reference implementation](https://github.com/allen6711/statxai/blob/main/src/statxai/attribution.py)
-provides the sampling conventions and the forest threshold correction.
+The earlier StatXAI implementation supplied the sampling conventions and
+the forest threshold correction. The current [attribution implementation](../src/statxai/attribution.py)
+and [provenance statement](../reports/technical_report.md#112-provenance-and-assistance)
+record the implementation and its development context.

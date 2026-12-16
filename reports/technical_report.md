@@ -322,7 +322,7 @@ The native cause of the different choices remains unresolved. This observation a
 
 ### 11.2 Provenance and assistance
 
-The [reference repository](https://github.com/allen6711/statxai) informed the protocols, implementation and report organization. Numerical results and timing summaries here come from the current repository's archives and validation runs. OpenAI Codex assisted with implementation, execution, literature checks, numerical review and writing. Automated checks establish neither individual authorship nor independent scientific review.
+This repository reproduces and extends an earlier StatXAI implementation (historical repository identifier `allen6711/statxai`, baseline commit `7d56526631f28fcd5c6a5e9e9ca1f57c3247bdf2`, December 14, 2026 UTC). The earlier protocols, implementation, report structure and known numerical results informed development. Agreement with those targets is a reproduction check, not independent confirmation or evidence of prospective study design. The current numerical results and timings come from the archives and validation runs included here. The reproduction commands operate on this repository without access to the earlier repository; verification against that earlier baseline requires retaining its source and archived outputs. OpenAI Codex assisted with implementation, execution, literature checks, numerical review and writing. Automated checks establish neither individual authorship nor independent scientific review.
 
 ## 12. References
 

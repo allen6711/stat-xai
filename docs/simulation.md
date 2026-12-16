@@ -90,5 +90,6 @@ problem, so these comparisons cannot isolate the cost of omitting the product
 term. The findings concern this Gaussian design and fitted-model attribution.
 They establish neither causal effects nor clinical relevance.
 
-The [reference study](https://github.com/allen6711/statxai/blob/main/docs/experimental_design.md)
-supplies the design and sampling conventions.
+The design and sampling conventions reproduce the earlier StatXAI study.
+See the [provenance statement](../reports/technical_report.md#112-provenance-and-assistance)
+and the current [simulation configuration](../configs/simulation_full.yaml).

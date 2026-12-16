@@ -121,9 +121,9 @@ and SAGE allocates loss reductions across subsets. Their rankings can
 differ even for the same model.
 
 The [archive](results/biomedical/run.json) contains 9 reference fits and
-180 refits. All 17,199 scores in 567 vectors matched the
-[reference results](https://github.com/allen6711/statxai/tree/main/results/biomedical)
-exactly, as did the 30 fixed-fit control vectors. These descriptive results
+180 refits, yielding 17,199 scores in 567 vectors and 900 scores in 30
+fixed-fit control vectors. The [full replay](docs/validation.md) reproduced
+these archived scientific values exactly on the local reference environment. These descriptive results
 condition on one split and one reduced sample. The 2.5th and 97.5th
 percentiles describe the observed refits. They have no established confidence
 coverage and support no causal or clinical interpretation.
@@ -147,8 +147,9 @@ main-effects logistic regression. An interaction in the generating logit
 makes that model misspecified.
 
 The [dataset rows](results/simulation/datasets.csv) and
-[setting summaries](results/simulation/settings.csv) matched all 39,936
-scientific values in the [reference CSVs](https://github.com/allen6711/statxai/tree/main/results/simulation).
+[setting summaries](results/simulation/settings.csv) contain 39,936
+non-key scientific metric values, all reproduced exactly in the documented
+local strict replay.
 See the [simulation protocol](docs/simulation.md) for the seed hierarchy,
 Monte Carlo standard errors, checkpoint recovery and interpretation.
 
@@ -206,8 +207,8 @@ changed, with no change in the observed top-3, top-5 or top-10 sets.
 
 ### Reproduce
 
-Use a full Git checkout, Python 3.12, uv and Make. The locked numerical
-dependencies follow the [reference project](https://github.com/allen6711/statxai).
+Use a full Git checkout, Python 3.12, uv and Make. The numerical
+dependencies are pinned in [uv.lock](uv.lock).
 
 ```sh
 make install
@@ -257,6 +258,9 @@ The [study limitations](docs/limitations.md) include one biomedical split,
 fixed evaluation cases and donors, and a narrow simulation family. These
 results do not establish population confidence coverage or clinical utility.
 The [report references](reports/technical_report.md#12-references) identify
-the dataset and primary literature. The [reference repository](https://github.com/allen6711/statxai)
-informed the experimental protocols. OpenAI Codex assisted with development,
-execution, verification and writing. See the [proposed release notes](CHANGELOG.md).
+the dataset and primary literature. This project reproduces and extends an
+earlier StatXAI implementation; its known results informed the development
+checks. The [provenance statement](reports/technical_report.md#112-provenance-and-assistance)
+records the source baseline and development assistance. OpenAI Codex assisted
+with development, execution, verification and writing. See the
+[proposed release notes](CHANGELOG.md).

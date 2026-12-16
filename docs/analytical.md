@@ -119,8 +119,9 @@ correlation $r$, population MCSE and feature 1 checks.
 | 0.9 | 0.900896 | 0 | 0.359945532 | 0.359048052 | 0.000608159 | 0.000606566 | 1.476 |
 
 The largest absolute standardized discrepancy for feature 2 was 1.540.
-All 35 primary fields matched the [reference archive](https://github.com/allen6711/statxai/blob/main/results/analytical/run.json)
-exactly. The largest local reconstruction errors were zero for interventional
+All 35 primary fields matched the earlier development baseline exactly.
+The [local strict replay](validation.md) also reproduced the current
+archived values. The largest local reconstruction errors were zero for interventional
 and $4.44\times10^{-16}$ for conditional attribution. The [tests](../tests/test_analytical.py)
 also enumerate both orders and check the singular endpoints $\rho=\pm1$
 on their support, $X_2=\rho X_1$. Those endpoints are outside the archived grid.

@@ -56,8 +56,9 @@ empirical quantiles and top-3, top-5 and top-10 selection proportions.
 Refit summaries exclude replicate zero. Agreement uses Spearman correlation,
 Kendall tau-b, Jaccard similarity and exact set agreement at each cutoff.
 The biomedical table averages exact-match indicators over refits. Fixed-fit
-and method-pair rows retain individual indicators. The two 12-column schemas
-follow the [reference CSV headers](https://github.com/allen6711/statxai/tree/main/reports/tables).
+and method-pair rows retain individual indicators. Both tables use the
+12-column schemas described above and defined in the
+[reporting implementation](../src/statxai/report_data.py).
 
 ## Reading the figures
 
@@ -92,14 +93,16 @@ follow the [reference CSV headers](https://github.com/allen6711/statxai/tree/mai
 
 ## Numerical verification
 
-Keyed comparisons with the [reference tables](https://github.com/allen6711/statxai/tree/main/reports/tables)
-matched all row keys and column names. Of 8,793 non-key scientific values,
+During development, keyed comparisons with the earlier StatXAI baseline
+matched all row keys and column names. The baseline is identified in the
+[provenance statement](../reports/technical_report.md#112-provenance-and-assistance). Of 8,793 non-key scientific values,
 8,629 matched exactly. The 164 differences in the simulation table were
-at most 9.87 × 10⁻¹⁷. Reading the local settings with the reference
-[renderer](https://github.com/allen6711/statxai/blob/main/src/statxai/visualization.py)'s
+at most 9.87 × 10⁻¹⁷. Reading the local settings with the earlier renderer's
 default Pandas parser reproduced that table exactly. This pipeline retains
 the source floats with `float_precision="round_trip"`. The comparison
-excluded the 54 execution-dependent timing fields.
+excluded the 54 execution-dependent timing fields. The subsequent
+[local strict replay](validation.md) matched all 8,793 scientific values
+in each reporting path against the current archives.
 
 ## Rendering checks
 
